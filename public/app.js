@@ -947,7 +947,7 @@ function viewDashboard() {
         </div>
         <div class="dashboard-task-controls">
           <button class="btn btn-ghost dashboard-all-tasks" onclick="go('tasks')">${IC.tasks} Все задачи</button>
-          <div class="live-badge"><span class="live-dot"></span>Активно</div>
+          <div class="live-badge ${open.length ? '' : 'is-idle'}"><span class="live-dot"></span>${open.length ? 'Активно' : 'Нет активных задач'}</div>
         </div>
       </div>
       <div class="chips-row dashboard-task-filters">

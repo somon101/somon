@@ -585,6 +585,9 @@ button { font-family: inherit; cursor: pointer; }
 .dashboard-task-heading .page-title { font-size: 21px; letter-spacing: -.035em; }
 .dashboard-task-heading .page-sub { margin-top: 5px; }
 .dashboard-task-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dashboard-task-controls .live-badge { padding: 8px 10px; font-size: 11px; white-space: nowrap; }
+.dashboard-task-controls .live-badge.is-idle { color: var(--text-3); background: var(--surface-2); }
+.dashboard-task-controls .live-badge.is-idle .live-dot { background: #aab1bd; box-shadow: 0 0 0 3px rgba(148,163,184,.15); animation: none; }
 .dashboard-task-panel .dashboard-all-tasks { min-height: 36px; padding: 7px 11px; border-color: #e6ddff; color: #6744d8; background: #f6f2ff; }
 .dashboard-task-panel .dashboard-all-tasks:hover { border-color: #c9b7ff; background: #eee7ff; }
 .dashboard-task-filters { gap: 7px; margin: 14px 0 12px; }
@@ -593,7 +596,7 @@ button { font-family: inherit; cursor: pointer; }
 .dashboard-task-panel .chip.active b { color: #633cda; }
 .dashboard-task-panel-head, .dashboard-task-filters { flex: 0 0 auto; }
 .dashboard-task-list { flex: 1 1 auto; min-height: 0; max-height: none; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; gap: 7px; scrollbar-width: thin; }
-.dashboard-task-list .task { width: 88%; align-self: flex-start; padding: 10px; gap: 9px; border-radius: 12px; }
+.dashboard-task-list .task { width: 100%; align-self: stretch; padding: 10px; gap: 9px; border-radius: 12px; }
 .dashboard-task-list .task-title { margin-bottom: 5px; font-size: 12px; }
 .dashboard-task-list .task-meta { gap: 5px; }
 .dashboard-task-list .tag { font-size: 9px; padding: 3px 7px; }
