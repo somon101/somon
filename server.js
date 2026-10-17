@@ -160,6 +160,11 @@ app.get('/api/bootstrap', (req, res) => {
   payload.compliments = data.compliments || [];
   payload.advice = data.advice || [];
   payload.books = data.books || [];
+  payload.watchedVideos = data.watchedVideos || [];
+  payload.listenedMusic = data.listenedMusic || [];
+  payload.quotes = data.quotes || [];
+  payload.journal = data.journal || [];
+  payload.notes = data.notes || [];
   payload.profile = data.profile || { name: '', bio: '' };
 
   if (req.user.role === 'admin') {
@@ -227,7 +232,7 @@ app.post('/api/me/password', requireAuth, (req, res) => {
 app.put('/api/state', requireAuth, (req, res) => {
   const data = dbm.getData();
   const allowed = req.user.role === 'admin'
-    ? ['tasks', 'characters', 'nationalities', 'compliments', 'advice', 'posts', 'books', 'profile']
+    ? ['tasks', 'characters', 'nationalities', 'compliments', 'advice', 'posts', 'books', 'watchedVideos', 'listenedMusic', 'quotes', 'journal', 'notes', 'profile']
     : ['characters', 'nationalities', 'compliments', 'advice'];
   const body = req.body || {};
   for (const key of allowed) {
@@ -317,6 +322,11 @@ function getPublicAuthorPayload(data = dbm.getData()) {
     photo: String(profile.photo || ''),
     photoPosition: profile.photoPosition || { x: 50, y: 50, zoom: 100 },
     books: Array.isArray(data.books) ? data.books.map(book => ({ id: String(book?.id || ''), title: String(book?.title || ''), author: String(book?.author || '') })).filter(book => book.title.trim()) : [],
+    watchedVideos: Array.isArray(data.watchedVideos) ? data.watchedVideos.map(video => ({ id: String(video?.id || ''), title: String(video?.title || ''), creator: String(video?.creator || ''), url: String(video?.url || '') })).filter(video => video.title.trim()) : [],
+    listenedMusic: Array.isArray(data.listenedMusic) ? data.listenedMusic.map(track => ({ id: String(track?.id || ''), title: String(track?.title || ''), artist: String(track?.artist || ''), url: String(track?.url || '') })).filter(track => track.title.trim()) : [],
+    quotes: Array.isArray(data.quotes) ? data.quotes.map(quote => ({ id: String(quote?.id || ''), text: String(quote?.text || ''), source: String(quote?.source || '') })).filter(quote => quote.text.trim()) : [],
+    journal: Array.isArray(data.journal) ? data.journal.map(entry => ({ id: String(entry?.id || ''), title: String(entry?.title || ''), text: String(entry?.text || ''), date: String(entry?.date || '') })).filter(entry => entry.title.trim() || entry.text.trim()) : [],
+    notes: Array.isArray(data.notes) ? data.notes.map(entry => ({ id: String(entry?.id || ''), title: String(entry?.title || ''), text: String(entry?.text || ''), tag: String(entry?.tag || '') })).filter(entry => entry.title.trim() || entry.text.trim()) : [],
   };
 }
 function shareItemPayload(item, isAdmin = false, visitorHash = '') {

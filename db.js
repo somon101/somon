@@ -172,7 +172,7 @@ function seed() {
 }
 
 function emptyData() {
-  return { tasks: [], characters: [], nationalities: [], compliments: [], advice: [], posts: [], books: [], profile: { name: '', bio: '' } };
+  return { tasks: [], characters: [], nationalities: [], compliments: [], advice: [], posts: [], books: [], watchedVideos: [], listenedMusic: [], quotes: [], journal: [], notes: [], profile: { name: '', bio: '' } };
 }
 
 function getData() {
@@ -181,6 +181,11 @@ function getData() {
   try {
     const data = JSON.parse(row.json);
     if (!Array.isArray(data.books)) data.books = Array.isArray(data.profile?.books) ? data.profile.books : [];
+    if (!Array.isArray(data.watchedVideos)) data.watchedVideos = [];
+    if (!Array.isArray(data.listenedMusic)) data.listenedMusic = [];
+    if (!Array.isArray(data.quotes)) data.quotes = [];
+    if (!Array.isArray(data.journal)) data.journal = [];
+    if (!Array.isArray(data.notes)) data.notes = [];
     if (data.profile && typeof data.profile === 'object') delete data.profile.books;
     return data;
   } catch {
