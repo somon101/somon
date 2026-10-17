@@ -601,12 +601,34 @@ function renderShareCard(item) {
       ${item.text ? `<div class="share-card-text">${escapeHtml(item.text)}</div>` : ''}
       ${files.length ? `<div class="share-attachment-list">${files.map((file,index) => `<div class="share-attachment share-file"><span class="share-file-icon">${escapeHtml((file.name.split('.').pop() || 'FILE').slice(0,4).toUpperCase())}</span><span class="share-attachment-info"><strong>${escapeHtml(file.name)}</strong><small>${escapeHtml(file.size || '')}</small></span><a class="share-attachment-action" href="${escapeHtml(file.url)}" title="Скачать файл ${index+1}" aria-label="Скачать ${escapeHtml(file.name)}">↓</a></div>`).join('')}</div>` : ''}
       ${links.length ? `<div class="share-attachment-list">${links.map(link => `<a class="share-attachment share-link" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer"><span class="share-link-icon">↗</span><span class="share-attachment-info"><strong>${escapeHtml(shareLinkLabel(link.url))}</strong><small>${escapeHtml(link.url)}</small></span><span class="share-attachment-action">↗</span></a>`).join('')}</div>` : ''}
+      ${renderShareReactionBar(item)}
       <div class="share-card-footer"><span class="share-card-actions"><button class="share-action" type="button" onclick="openShareItem(${item.id})">Открыть</button>${item.text ? `<button class="share-action copy-text" type="button" onclick="copyShareText(${item.id})">Скопировать текст</button>` : ''}${state.user === 'admin' && !state.guestMode ? `<button class="share-action" type="button" onclick="openShareStats(${item.id})">Статистика</button><button class="share-action" type="button" onclick="openShareDialog(${item.id})">Поделиться</button><button class="share-action" type="button" onclick="editShareItem(${item.id})">Изменить</button><button class="share-action danger" type="button" onclick="deleteShareItem(${item.id})">Удалить</button>` : ''}</span></div>
     </div>
   </article>`;
 }
 function isAdminShareItem(item) { return Boolean(state.user === 'admin' && !state.guestMode && item.access === 'link'); }
 function shareLinkLabel(url) { try { return new URL(url).hostname; } catch { return url; } }
+function renderShareReactionBar(item) {
+  const reactions = item.reactions || { counts: {}, selected: '' };
+  return `<div class="share-reactions" data-share-reactions="${item.id}" aria-label="Реакции на публикацию">${[['👍','Нравится'],['❤️','Люблю'],['✅','Полезно']].map(([reaction,label])=>`<button type="button" class="share-reaction ${reactions.selected===reaction?'selected':''}" aria-label="${label}: ${Number(reactions.counts?.[reaction] || 0)}" aria-pressed="${reactions.selected===reaction}" title="${label}" onclick="changeShareReaction(${item.id},'${reaction}',event)"><span>${reaction}</span><b>${Number(reactions.counts?.[reaction] || 0)}</b></button>`).join('')}<span class="share-reaction-feedback" aria-live="polite"></span></div>`;
+}
+async function changeShareReaction(id, reaction, event) {
+  event?.stopPropagation();
+  const item = state.shareDirectItem && state.shareDirectItem.id === id ? state.shareDirectItem : state.shareItems.find(entry => entry.id === id);
+  if (!item) return;
+  const current = document.querySelectorAll(`.share-reactions[data-share-reactions="${id}"]`);
+  current.forEach(row => row.classList.add('saving'));
+  const next = item.reactions?.selected === reaction ? '' : reaction;
+  try {
+    const response = await fetch(`/api/share-items/${id}/reactions`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reaction: next }) });
+    const data = await response.json();
+    if (!data.ok) throw new Error(data.error || 'Не удалось сохранить реакцию');
+    item.reactions = data.reactions;
+    document.querySelectorAll(`.share-reactions[data-share-reactions="${id}"]`).forEach(row => { row.outerHTML = renderShareReactionBar(item); });
+  } catch (error) {
+    document.querySelectorAll(`.share-reactions[data-share-reactions="${id}"]`).forEach(row => { row.classList.remove('saving'); const feedback = row.querySelector('.share-reaction-feedback'); if (feedback) feedback.textContent = error.message || 'Ошибка сохранения'; });
+  }
+}
 function renderShareEditor(draft) {
   const isEditing = state.shareEditingId != null;
   const links = draft.links.map((link,index) => `<div class="share-attachment-chip share-link-chip"><span class="share-chip-icon">↗</span><input type="url" value="${escapeHtml(link.url)}" placeholder="Вставьте ссылку" aria-label="Ссылка ${index+1}" oninput="updateShareLink(${index},this.value)"><button type="button" class="share-chip-remove" onclick="removeShareLink(${index})" aria-label="Удалить ссылку">×</button></div>`).join('');
@@ -730,6 +752,7 @@ function openShareItem(id) {
     ${item.text ? `<div class="share-detail-text">${escapeHtml(item.text)}</div>` : ''}
     ${(item.links || []).map(link => `<a class="share-detail-link" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(shareLinkLabel(link.url))} ↗</a>`).join('')}
     ${(item.files || []).map(file => `<a class="btn btn-primary share-download" href="${escapeHtml(file.url)}">Скачать ${escapeHtml(file.name)}${file.size ? ` · ${escapeHtml(file.size)}` : ''}</a>`).join('')}
+    ${renderShareReactionBar(item)}
     <div class="modal-form-actions"><span class="share-copy-message" id="share-copy-message"></span><button class="btn btn-ghost" onclick="closeModal()">Закрыть</button>${item.text ? `<button class="btn btn-ghost share-copy-button" onclick="copyShareText(${item.id})">Скопировать текст</button>` : ''}</div>
   </div></div>`;
   document.body.style.overflow = 'hidden';

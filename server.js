@@ -317,7 +317,7 @@ function getPublicAuthorPayload(data = dbm.getData()) {
     photoPosition: profile.photoPosition || { x: 50, y: 50, zoom: 100 },
   };
 }
-function shareItemPayload(item, isAdmin = false) {
+function shareItemPayload(item, isAdmin = false, visitorHash = '') {
   return {
     id: item.id, title: item.title, text: item.text,
     author: getPublicAuthorPayload(),
@@ -331,15 +331,17 @@ function shareItemPayload(item, isAdmin = false) {
     access: isAdmin ? item.access : undefined,
     token: isAdmin ? item.token : undefined,
     shareLinks: isAdmin ? dbm.listShareLinks(item.id).map(link => ({ id: link.id, token: link.token, hasPassword: Boolean(link.passwordHash), createdAt: link.createdAt, expiresAt: link.expiresAt })) : undefined,
+    reactions: dbm.getShareReactionSummary(item.id, visitorHash),
     createdAt: item.createdAt, expiresAt: item.expiresAt,
   };
 }
 
 app.get('/api/share-items', (req, res) => {
   const isAdmin = req.user && req.user.role === 'admin';
+  const visitorHash = shareVisitorHash(req, res);
   const now = Date.now();
   const items = dbm.listShareItems(Boolean(isAdmin)).filter(item => isAdmin || (item.access === 'public' && (!item.expiresAt || new Date(item.expiresAt).getTime() > now)));
-  res.json({ ok: true, items: items.map(item => shareItemPayload(item, Boolean(isAdmin))) });
+  res.json({ ok: true, items: items.map(item => shareItemPayload(item, Boolean(isAdmin), visitorHash)) });
 });
 
 function parseShareLinks(raw) {
@@ -381,8 +383,9 @@ function isShareSpecialCookieAuthorized(req, item) {
   });
 }
 function recordPublicShareView(req, res, item) {
-  if (req.user && req.user.role === 'admin') return;
-  dbm.recordShareView(item.id, shareVisitorHash(req, res));
+  const visitorHash = shareVisitorHash(req, res);
+  if (!(req.user && req.user.role === 'admin')) dbm.recordShareView(item.id, visitorHash);
+  return visitorHash;
 }
 
 app.post('/api/share-items', requireAdmin, shareUpload.array('files'), (req, res) => {
@@ -436,8 +439,8 @@ app.put('/api/share-items/:id', requireAdmin, shareUpload.array('files'), (req, 
 app.get('/api/share-items/by-token/:token', (req, res) => {
   const item = dbm.getShareItemByToken(req.params.token);
   if (!item || item.access !== 'public') return res.status(404).json({ ok: false, error: 'Публикация недоступна по обычной ссылке' });
-  recordPublicShareView(req, res, item);
-  res.json({ ok: true, item: shareItemPayload(item) });
+  const visitorHash = recordPublicShareView(req, res, item);
+  res.json({ ok: true, item: shareItemPayload(item, false, visitorHash) });
 });
 
 app.post('/api/share-items/:id/view', (req, res) => {
@@ -454,6 +457,19 @@ app.get('/api/share-items/:id/stats', requireAdmin, (req, res) => {
   const item = dbm.getShareItem(req.params.id);
   if (!item) return res.status(404).json({ ok: false, error: 'Публикация не найдена' });
   res.json({ ok: true, stats: dbm.getShareStats(item.id) });
+});
+
+app.put('/api/share-items/:id/reactions', rateLimit(50, 60 * 1000), (req, res) => {
+  const item = dbm.getShareItem(req.params.id);
+  if (!item || (item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now())) return res.status(404).json({ ok: false, error: 'Публикация не найдена или срок её действия истёк' });
+  if (item.access !== 'public' && (!req.user || req.user.role !== 'admin') && !isShareSpecialCookieAuthorized(req, item)) {
+    return res.status(403).json({ ok: false, error: 'Нет доступа к публикации' });
+  }
+  const reaction = String(req.body.reaction || '');
+  if (reaction && !dbm.SHARE_REACTIONS.includes(reaction)) return res.status(400).json({ ok: false, error: 'Недопустимая реакция' });
+  const visitorHash = shareVisitorHash(req, res);
+  dbm.setShareReaction(item.id, visitorHash, reaction);
+  res.json({ ok: true, reactions: dbm.getShareReactionSummary(item.id, visitorHash) });
 });
 
 app.post('/api/share-items/:id/share-links', requireAdmin, rateLimit(20, 60 * 1000), (req, res) => {
@@ -509,9 +525,9 @@ app.post('/api/share-links/:token/open', rateLimit(12, 60 * 1000), (req, res) =>
   }
   const maxAge = Math.max(60, Math.min(12 * 60 * 60, Math.floor(((link.expiresAt ? new Date(link.expiresAt).getTime() : now + 12 * 60 * 60 * 1000) - now) / 1000)));
   const secure = COOKIE_SECURE ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `share_${link.token}=1; HttpOnly; Path=/api/share-files; Max-Age=${maxAge}; SameSite=Lax${secure}`);
-  recordPublicShareView(req, res, item);
-  res.json({ ok: true, item: shareItemPayload(item) });
+  res.setHeader('Set-Cookie', `share_${link.token}=1; HttpOnly; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`);
+  const visitorHash = recordPublicShareView(req, res, item);
+  res.json({ ok: true, item: shareItemPayload(item, false, visitorHash) });
 });
 
 app.get('/api/share-files/:name', (req, res) => {

@@ -69,6 +69,13 @@ db.exec(`
     downloads INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (item_id, file_name)
   );
+  CREATE TABLE IF NOT EXISTS share_item_reactions (
+    item_id INTEGER NOT NULL,
+    visitor_hash TEXT NOT NULL,
+    reaction TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (item_id, visitor_hash)
+  );
 `);
 
 // Extend databases created by earlier versions of material exchange.
@@ -305,6 +312,26 @@ function getShareStats(itemId) {
   }) : [];
   return { views: stat ? stat.views : 0, uniqueViews: unique ? unique.count : 0, downloads: files.reduce((total, file) => total + file.downloads, 0), files };
 }
+const SHARE_REACTIONS = ['👍', '❤️', '✅'];
+function getShareReactionSummary(itemId, visitorHash = '') {
+  const counts = Object.fromEntries(SHARE_REACTIONS.map(reaction => [reaction, 0]));
+  for (const row of db.prepare('SELECT reaction, COUNT(*) AS count FROM share_item_reactions WHERE item_id = ? GROUP BY reaction').all(Number(itemId))) {
+    if (Object.hasOwn(counts, row.reaction)) counts[row.reaction] = row.count;
+  }
+  const selected = visitorHash
+    ? (db.prepare('SELECT reaction FROM share_item_reactions WHERE item_id = ? AND visitor_hash = ?').get(Number(itemId), String(visitorHash)) || {}).reaction || ''
+    : '';
+  return { counts, selected };
+}
+function setShareReaction(itemId, visitorHash, reaction) {
+  if (!SHARE_REACTIONS.includes(reaction)) {
+    db.prepare('DELETE FROM share_item_reactions WHERE item_id = ? AND visitor_hash = ?').run(Number(itemId), String(visitorHash));
+    return;
+  }
+  db.prepare(`INSERT INTO share_item_reactions (item_id, visitor_hash, reaction, updated_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(item_id, visitor_hash) DO UPDATE SET reaction = excluded.reaction, updated_at = excluded.updated_at`)
+    .run(Number(itemId), String(visitorHash), reaction, new Date().toISOString());
+}
 function updateShareItem(id, item) {
   db.prepare("UPDATE share_items SET title = ?, body = ?, url = '', file_name = '', file_original_name = '', file_size = '', links_json = ?, files_json = ?, access = ?, expires_at = ? WHERE id = ?")
     .run(item.title || '', item.text || '', JSON.stringify(item.links || []), JSON.stringify(item.files || []), item.access === 'link' ? 'link' : 'public', item.expiresAt || null, Number(id));
@@ -314,6 +341,7 @@ function deleteShareItem(id) {
   db.prepare('DELETE FROM share_item_stats WHERE item_id = ?').run(Number(id));
   db.prepare('DELETE FROM share_unique_visitors WHERE item_id = ?').run(Number(id));
   db.prepare('DELETE FROM share_file_download_stats WHERE item_id = ?').run(Number(id));
+  db.prepare('DELETE FROM share_item_reactions WHERE item_id = ?').run(Number(id));
   db.prepare('DELETE FROM share_items WHERE id = ?').run(Number(id));
 }
 
@@ -324,5 +352,6 @@ module.exports = {
   listShareItems, createShareItem, getShareItem, getShareItemByToken, findActiveShareFile, updateShareItem, deleteShareItem,
   createShareLink, getShareLinkById, getShareLinkByToken, listShareLinks, deleteShareLink,
   recordShareView, recordShareFileDownload, getShareStats,
+  getShareReactionSummary, setShareReaction, SHARE_REACTIONS,
   SESSION_TTL_MS,
 };
