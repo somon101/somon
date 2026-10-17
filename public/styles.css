@@ -1024,6 +1024,8 @@ input[type="date"] { color-scheme: light; }
 .share-manager-primary-link > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .share-manager-primary-link code { min-width: 0; flex: 1; overflow: hidden; color: var(--text); font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
 .share-manager-primary-link button { width: 28px; height: 28px; flex: 0 0 28px; border: 0; border-radius: 8px; color: var(--accent); background: #fff; font-size: 19px; cursor: pointer; }
+.share-manager-use-ordinary { margin-top: 7px; padding: 4px 0; border: 0; color: var(--accent); background: transparent; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
+.share-manager-use-ordinary:hover { text-decoration: underline; }
 .share-manager-primary-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin-top: 10px; }
 .share-manager-action-button { min-height: 54px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); background: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: background var(--t-fast), border-color var(--t-fast), transform var(--t-fast); }
 .share-manager-action-button > span { color: var(--accent); font-size: 18px; }
