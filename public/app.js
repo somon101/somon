@@ -48,6 +48,7 @@ const state = {
   shareGateNeedsPassword: false,
   taskMode: 'edit',
   taskFilter: 'actual',
+  dashboardTaskFilter: 'actual',
   postFilter: 'all',
   characterFilter: 'all',
   adviceFilter: 'all',
@@ -935,6 +936,8 @@ async function deleteShareItem(id) {
 function viewDashboard() {
   const open = state.tasks.filter(t => !t.done);
   const urgent = open.filter(t => t.urgent).length;
+  const filter = state.dashboardTaskFilter === 'urgent' ? 'urgent' : 'actual';
+  const visibleTasks = filter === 'urgent' ? open.filter(t => t.urgent) : open;
   return `
     <section class="dashboard-panel dashboard-task-panel">
       <div class="dashboard-task-panel-head">
@@ -948,14 +951,18 @@ function viewDashboard() {
         </div>
       </div>
       <div class="chips-row dashboard-task-filters">
-        <button type="button" class="chip active" aria-pressed="true" onclick="goTasksFilter('actual')"><span class="chip-dot gray"></span>Актуальные <b>${open.length}</b></button>
-        <button type="button" class="chip" aria-pressed="false" onclick="goTasksFilter('urgent')"><span class="chip-dot red"></span>Срочных <b>${urgent}</b></button>
+        <button type="button" class="chip ${filter === 'actual' ? 'active' : ''}" aria-pressed="${filter === 'actual'}" onclick="setDashboardTaskFilter('actual')"><span class="chip-dot gray"></span>Актуальные <b>${open.length}</b></button>
+        <button type="button" class="chip ${filter === 'urgent' ? 'active' : ''}" aria-pressed="${filter === 'urgent'}" onclick="setDashboardTaskFilter('urgent')"><span class="chip-dot red"></span>Срочных <b>${urgent}</b></button>
       </div>
       <div class="task-list dashboard-task-list">
-        ${open.length === 0 ? '<div class="empty">Нет активных задач</div>' : open.map((t, i) => taskHTML(t, 'view', i)).join('')}
+        ${visibleTasks.length === 0 ? `<div class="empty">${filter === 'urgent' ? 'Нет срочных задач' : 'Нет активных задач'}</div>` : visibleTasks.map((t, i) => taskHTML(t, 'view', i)).join('')}
       </div>
     </section>
   `;
+}
+function setDashboardTaskFilter(filter) {
+  state.dashboardTaskFilter = filter === 'urgent' ? 'urgent' : 'actual';
+  render();
 }
 
 function getRecentRecords() {

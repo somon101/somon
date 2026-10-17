@@ -585,8 +585,6 @@ button { font-family: inherit; cursor: pointer; }
 .dashboard-task-heading .page-title { font-size: 21px; letter-spacing: -.035em; }
 .dashboard-task-heading .page-sub { margin-top: 5px; }
 .dashboard-task-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.dashboard-task-controls .live-badge { color: #6845dc; background: #f0eaff; border: 1px solid #e4d8ff; }
-.dashboard-task-controls .live-dot { background: #8058ef; box-shadow: 0 0 0 3px rgba(128,88,239,.15); }
 .dashboard-task-panel .dashboard-all-tasks { min-height: 36px; padding: 7px 11px; border-color: #e6ddff; color: #6744d8; background: #f6f2ff; }
 .dashboard-task-panel .dashboard-all-tasks:hover { border-color: #c9b7ff; background: #eee7ff; }
 .dashboard-task-filters { gap: 7px; margin: 14px 0 12px; }
