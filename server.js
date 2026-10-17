@@ -362,6 +362,28 @@ function removeShareUploads(files) {
   for (const file of files || []) if (file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path);
 }
 function adminSharePayload(item) { return shareItemPayload(item, true); }
+function shareVisitorHash(req, res) {
+  const cookies = parseCookies(req);
+  let visitorId = cookies.portfolio_vid;
+  if (!visitorId || !/^[a-f0-9]{64}$/.test(visitorId)) {
+    visitorId = crypto.randomBytes(32).toString('hex');
+    const secure = COOKIE_SECURE ? '; Secure' : '';
+    res.append('Set-Cookie', `portfolio_vid=${visitorId}; HttpOnly; Path=/; Max-Age=31536000; SameSite=Lax${secure}`);
+  }
+  return crypto.createHash('sha256').update(visitorId).digest('hex');
+}
+function isShareSpecialCookieAuthorized(req, item) {
+  const cookies = parseCookies(req);
+  return Object.keys(cookies).some(key => {
+    if (!key.startsWith('share_') || cookies[key] !== '1') return false;
+    const link = dbm.getShareLinkByToken(key.slice(6));
+    return Boolean(link && link.itemId === item.id && (!link.expiresAt || new Date(link.expiresAt).getTime() > Date.now()));
+  });
+}
+function recordPublicShareView(req, res, item) {
+  if (req.user && req.user.role === 'admin') return;
+  dbm.recordShareView(item.id, shareVisitorHash(req, res));
+}
 
 app.post('/api/share-items', requireAdmin, shareUpload.array('files'), (req, res) => {
   const uploaded = req.files || [];
@@ -414,7 +436,24 @@ app.put('/api/share-items/:id', requireAdmin, shareUpload.array('files'), (req, 
 app.get('/api/share-items/by-token/:token', (req, res) => {
   const item = dbm.getShareItemByToken(req.params.token);
   if (!item || item.access !== 'public') return res.status(404).json({ ok: false, error: 'Публикация недоступна по обычной ссылке' });
+  recordPublicShareView(req, res, item);
   res.json({ ok: true, item: shareItemPayload(item) });
+});
+
+app.post('/api/share-items/:id/view', (req, res) => {
+  const item = dbm.getShareItem(req.params.id);
+  if (!item || (item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now())) return res.status(404).json({ ok: false, error: 'Публикация не найдена или срок её действия истёк' });
+  if (item.access !== 'public' && (!req.user || req.user.role !== 'admin') && !isShareSpecialCookieAuthorized(req, item)) {
+    return res.status(403).json({ ok: false, error: 'Нет доступа к публикации' });
+  }
+  recordPublicShareView(req, res, item);
+  res.json({ ok: true });
+});
+
+app.get('/api/share-items/:id/stats', requireAdmin, (req, res) => {
+  const item = dbm.getShareItem(req.params.id);
+  if (!item) return res.status(404).json({ ok: false, error: 'Публикация не найдена' });
+  res.json({ ok: true, stats: dbm.getShareStats(item.id) });
 });
 
 app.post('/api/share-items/:id/share-links', requireAdmin, rateLimit(20, 60 * 1000), (req, res) => {
@@ -471,6 +510,7 @@ app.post('/api/share-links/:token/open', rateLimit(12, 60 * 1000), (req, res) =>
   const maxAge = Math.max(60, Math.min(12 * 60 * 60, Math.floor(((link.expiresAt ? new Date(link.expiresAt).getTime() : now + 12 * 60 * 60 * 1000) - now) / 1000)));
   const secure = COOKIE_SECURE ? '; Secure' : '';
   res.setHeader('Set-Cookie', `share_${link.token}=1; HttpOnly; Path=/api/share-files; Max-Age=${maxAge}; SameSite=Lax${secure}`);
+  recordPublicShareView(req, res, item);
   res.json({ ok: true, item: shareItemPayload(item) });
 });
 
@@ -478,19 +518,15 @@ app.get('/api/share-files/:name', (req, res) => {
   const name = path.basename(req.params.name);
   const item = dbm.findActiveShareFile(name);
   if (!item) return res.status(404).send('Материал не найден или срок его действия истёк');
-  if (item.access === 'link' && (!req.user || req.user.role !== 'admin')) {
-    const cookies = parseCookies(req);
-    const authorized = Object.keys(cookies).some(key => {
-      if (!key.startsWith('share_') || cookies[key] !== '1') return false;
-      const link = dbm.getShareLinkByToken(key.slice(6));
-      return Boolean(link && link.itemId === item.id && (!link.expiresAt || new Date(link.expiresAt).getTime() > Date.now()));
-    });
-    if (!authorized) return res.status(403).send('Для скачивания откройте материал по действующей ссылке');
+  if (item.access === 'link' && (!req.user || req.user.role !== 'admin') && !isShareSpecialCookieAuthorized(req, item)) {
+    return res.status(403).send('Для скачивания откройте материал по действующей ссылке');
   }
   const fp = path.join(SHARE_UPLOAD_DIR, name);
   if (!fs.existsSync(fp)) return res.status(404).send('Файл не найден');
   const file = item.files.find(entry => entry.name === name);
-  res.download(fp, (file && file.originalName) || name);
+  res.download(fp, (file && file.originalName) || name, error => {
+    if (!error) dbm.recordShareFileDownload(item.id, name);
+  });
 });
 
 app.delete('/api/share-items/:id', requireAdmin, (req, res) => {

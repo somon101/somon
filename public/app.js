@@ -601,7 +601,7 @@ function renderShareCard(item) {
       ${item.text ? `<div class="share-card-text">${escapeHtml(item.text)}</div>` : ''}
       ${files.length ? `<div class="share-attachment-list">${files.map((file,index) => `<div class="share-attachment share-file"><span class="share-file-icon">${escapeHtml((file.name.split('.').pop() || 'FILE').slice(0,4).toUpperCase())}</span><span class="share-attachment-info"><strong>${escapeHtml(file.name)}</strong><small>${escapeHtml(file.size || '')}</small></span><a class="share-attachment-action" href="${escapeHtml(file.url)}" title="Скачать файл ${index+1}" aria-label="Скачать ${escapeHtml(file.name)}">↓</a></div>`).join('')}</div>` : ''}
       ${links.length ? `<div class="share-attachment-list">${links.map(link => `<a class="share-attachment share-link" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer"><span class="share-link-icon">↗</span><span class="share-attachment-info"><strong>${escapeHtml(shareLinkLabel(link.url))}</strong><small>${escapeHtml(link.url)}</small></span><span class="share-attachment-action">↗</span></a>`).join('')}</div>` : ''}
-      <div class="share-card-footer"><span class="share-card-actions"><button class="share-action" type="button" onclick="openShareItem(${item.id})">Открыть</button>${item.text ? `<button class="share-action copy-text" type="button" onclick="copyShareText(${item.id})">Скопировать текст</button>` : ''}${state.user === 'admin' && !state.guestMode ? `<button class="share-action" type="button" onclick="openShareDialog(${item.id})">Поделиться</button><button class="share-action" type="button" onclick="editShareItem(${item.id})">Изменить</button><button class="share-action danger" type="button" onclick="deleteShareItem(${item.id})">Удалить</button>` : ''}</span></div>
+      <div class="share-card-footer"><span class="share-card-actions"><button class="share-action" type="button" onclick="openShareItem(${item.id})">Открыть</button>${item.text ? `<button class="share-action copy-text" type="button" onclick="copyShareText(${item.id})">Скопировать текст</button>` : ''}${state.user === 'admin' && !state.guestMode ? `<button class="share-action" type="button" onclick="openShareStats(${item.id})">Статистика</button><button class="share-action" type="button" onclick="openShareDialog(${item.id})">Поделиться</button><button class="share-action" type="button" onclick="editShareItem(${item.id})">Изменить</button><button class="share-action danger" type="button" onclick="deleteShareItem(${item.id})">Удалить</button>` : ''}</span></div>
     </div>
   </article>`;
 }
@@ -723,6 +723,7 @@ async function publishShareItem() {
 function openShareItem(id) {
   const item = state.shareItems.find(entry => entry.id === id) || (state.shareDirectItem && state.shareDirectItem.id === id ? state.shareDirectItem : null);
   if (!item) return;
+  if (state.user !== 'admin' && !state.shareDirectToken && !state.shareSpecialToken) fetch(`/api/share-items/${id}/view`, { method: 'POST' }).catch(() => {});
   const root = document.getElementById('modal-root');
   root.innerHTML = `<div class="modal-backdrop" onclick="closeModal(event)"><div class="modal-form share-detail-modal" onclick="event.stopPropagation()">
     <h2>${escapeHtml(shareItemTitle(item))}</h2><div class="share-detail-meta">Опубликовано ${formatShareDateTime(item.createdAt)} · ${item.expiresAt ? `до ${formatShareDateTime(item.expiresAt)}` : 'бессрочно'}</div>
@@ -732,6 +733,25 @@ function openShareItem(id) {
     <div class="modal-form-actions"><span class="share-copy-message" id="share-copy-message"></span><button class="btn btn-ghost" onclick="closeModal()">Закрыть</button>${item.text ? `<button class="btn btn-ghost share-copy-button" onclick="copyShareText(${item.id})">Скопировать текст</button>` : ''}</div>
   </div></div>`;
   document.body.style.overflow = 'hidden';
+}
+async function openShareStats(id) {
+  if (state.user !== 'admin' || state.guestMode) return;
+  const item = state.shareItems.find(entry => entry.id === id);
+  if (!item) return;
+  const root = document.getElementById('modal-root');
+  root.innerHTML = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-form share-stats-modal" role="dialog" aria-modal="true" aria-labelledby="share-stats-title" onclick="event.stopPropagation()"><button class="share-manager-close" type="button" onclick="closeModal()" aria-label="Закрыть">×</button><h2 id="share-stats-title">Статистика публикации</h2><p class="share-manager-subtitle">${escapeHtml(shareItemTitle(item))}</p><div class="share-stats-loading">Загружаем статистику…</div></div></div>`;
+  document.body.style.overflow = 'hidden';
+  try {
+    const response = await fetch(`/api/share-items/${id}/stats`); const data = await response.json();
+    if (!data.ok) { root.querySelector('.share-stats-loading').textContent = data.error || 'Не удалось загрузить статистику'; return; }
+    const stats = data.stats;
+    const currentModal = root.querySelector('.share-stats-modal');
+    if (!currentModal) return;
+    currentModal.innerHTML = `<button class="share-manager-close" type="button" onclick="closeModal()" aria-label="Закрыть">×</button><h2 id="share-stats-title">Статистика публикации</h2><p class="share-manager-subtitle">${escapeHtml(shareItemTitle(item))}</p><div class="share-stats-grid"><div><b>${stats.uniqueViews}</b><span>Уникальные просмотры*</span></div><div><b>${stats.views}</b><span>Всего просмотров</span></div><div><b>${stats.downloads}</b><span>Скачиваний файлов</span></div></div><p class="share-stats-note">* Уникальность оценивается по анонимному идентификатору браузера и может не совпадать с числом людей.</p><section class="share-file-stats"><h3>По файлам</h3>${stats.files.length ? stats.files.map(file=>`<div class="share-file-stat"><span class="share-file-stat-icon">↓</span><span class="share-file-stat-name"><b>${escapeHtml(file.name)}</b><small>${escapeHtml(file.size)}</small></span><strong>${file.downloads} скач.</strong></div>`).join('') : '<div class="share-manager-empty">В публикации нет файлов.</div>'}</section>`;
+  } catch {
+    const loading = root.querySelector('.share-stats-loading');
+    if (loading) loading.textContent = 'Нет соединения с сервером';
+  }
 }
 async function copyShareText(id) {
   const item = state.shareItems.find(entry => entry.id === id) || (state.shareDirectItem && state.shareDirectItem.id === id ? state.shareDirectItem : null);

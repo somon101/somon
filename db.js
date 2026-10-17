@@ -53,6 +53,22 @@ db.exec(`
     created_at TEXT NOT NULL,
     expires_at TEXT
   );
+  CREATE TABLE IF NOT EXISTS share_item_stats (
+    item_id INTEGER PRIMARY KEY,
+    views INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS share_unique_visitors (
+    item_id INTEGER NOT NULL,
+    visitor_hash TEXT NOT NULL,
+    first_seen TEXT NOT NULL,
+    PRIMARY KEY (item_id, visitor_hash)
+  );
+  CREATE TABLE IF NOT EXISTS share_file_download_stats (
+    item_id INTEGER NOT NULL,
+    file_name TEXT NOT NULL,
+    downloads INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (item_id, file_name)
+  );
 `);
 
 // Extend databases created by earlier versions of material exchange.
@@ -271,12 +287,33 @@ function listShareLinks(itemId) {
     .map(row => ({ id: row.id, itemId: row.item_id, token: row.token, passwordHash: row.password_hash, createdAt: row.created_at, expiresAt: row.expires_at }));
 }
 function deleteShareLink(id) { db.prepare('DELETE FROM share_links WHERE id = ?').run(Number(id)); }
+function recordShareView(itemId, visitorHash) {
+  db.prepare('INSERT INTO share_item_stats (item_id, views) VALUES (?, 1) ON CONFLICT(item_id) DO UPDATE SET views = views + 1').run(Number(itemId));
+  db.prepare('INSERT OR IGNORE INTO share_unique_visitors (item_id, visitor_hash, first_seen) VALUES (?, ?, ?)').run(Number(itemId), String(visitorHash), new Date().toISOString());
+}
+function recordShareFileDownload(itemId, fileName) {
+  db.prepare('INSERT INTO share_file_download_stats (item_id, file_name, downloads) VALUES (?, ?, 1) ON CONFLICT(item_id, file_name) DO UPDATE SET downloads = downloads + 1').run(Number(itemId), String(fileName));
+}
+function getShareStats(itemId) {
+  const id = Number(itemId);
+  const stat = db.prepare('SELECT views FROM share_item_stats WHERE item_id = ?').get(id);
+  const unique = db.prepare('SELECT COUNT(*) AS count FROM share_unique_visitors WHERE item_id = ?').get(id);
+  const item = getShareItem(id);
+  const files = item ? item.files.map(file => {
+    const row = db.prepare('SELECT downloads FROM share_file_download_stats WHERE item_id = ? AND file_name = ?').get(id, file.name);
+    return { name: file.originalName || file.name, size: file.size || '', downloads: row ? row.downloads : 0 };
+  }) : [];
+  return { views: stat ? stat.views : 0, uniqueViews: unique ? unique.count : 0, downloads: files.reduce((total, file) => total + file.downloads, 0), files };
+}
 function updateShareItem(id, item) {
   db.prepare("UPDATE share_items SET title = ?, body = ?, url = '', file_name = '', file_original_name = '', file_size = '', links_json = ?, files_json = ?, access = ?, expires_at = ? WHERE id = ?")
     .run(item.title || '', item.text || '', JSON.stringify(item.links || []), JSON.stringify(item.files || []), item.access === 'link' ? 'link' : 'public', item.expiresAt || null, Number(id));
 }
 function deleteShareItem(id) {
   db.prepare('DELETE FROM share_links WHERE item_id = ?').run(Number(id));
+  db.prepare('DELETE FROM share_item_stats WHERE item_id = ?').run(Number(id));
+  db.prepare('DELETE FROM share_unique_visitors WHERE item_id = ?').run(Number(id));
+  db.prepare('DELETE FROM share_file_download_stats WHERE item_id = ?').run(Number(id));
   db.prepare('DELETE FROM share_items WHERE id = ?').run(Number(id));
 }
 
@@ -286,5 +323,6 @@ module.exports = {
   createSession, getSessionUser, deleteSession,
   listShareItems, createShareItem, getShareItem, getShareItemByToken, findActiveShareFile, updateShareItem, deleteShareItem,
   createShareLink, getShareLinkById, getShareLinkByToken, listShareLinks, deleteShareLink,
+  recordShareView, recordShareFileDownload, getShareStats,
   SESSION_TTL_MS,
 };
