@@ -34,6 +34,10 @@ const state = {
   shareEditingId: null,
   shareDirectToken: '',
   shareDirectItem: null,
+  shareSpecialToken: '',
+  shareGatePassword: '',
+  shareGateError: '',
+  shareGateNeedsPassword: false,
   taskMode: 'edit',
   taskFilter: 'actual',
   postFilter: 'all',
@@ -115,6 +119,10 @@ const state = {
 let hoverTimers = {};
 let hoverIntervals = {};
 let viewerAbortController = null;
+let shareDialogItemId = null;
+let shareDialogSelected = '';
+let shareDialogQr = '';
+let shareDialogMessage = '';
 
 /* ============ API / DATA LAYER ============ */
 let ready = false;
@@ -199,8 +207,9 @@ async function boot() {
   const ok = await refreshData();
   if (!ok) console.warn('Сервер недоступен — данные не сохраняются');
   state.shareDirectToken = new URLSearchParams(location.search).get('material') || '';
-  if (state.shareDirectToken) state.shareFilter = 'all';
-  state.page = needsSetup ? 'login' : (state.shareDirectToken ? 'materials' : (state.user === 'admin' ? 'dashboard' : 'home'));
+  state.shareSpecialToken = new URLSearchParams(location.search).get('share') || '';
+  if (state.shareDirectToken || state.shareSpecialToken) state.shareFilter = 'all';
+  state.page = needsSetup ? 'login' : (state.shareDirectToken || state.shareSpecialToken ? 'materials' : (state.user === 'admin' ? 'dashboard' : 'home'));
   render();
   ready = true;
   lastSynced = dataKey();
@@ -503,7 +512,13 @@ async function loadShareItems() {
     const res = await fetch('/api/share-items');
     const data = await res.json();
     if (data.ok) state.shareItems = Array.isArray(data.items) ? data.items : [];
-    if (state.shareDirectToken && !(state.user === 'admin' && !state.guestMode)) {
+    if (state.shareSpecialToken && !(state.user === 'admin' && !state.guestMode)) {
+      const specialRes = await fetch(`/api/share-links/${encodeURIComponent(state.shareSpecialToken)}/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: state.shareGatePassword }) });
+      const specialData = await specialRes.json();
+      state.shareDirectItem = specialData.ok ? specialData.item : null;
+      state.shareGateNeedsPassword = Boolean(specialData.passwordRequired);
+      state.shareGateError = specialData.ok ? '' : (specialData.error || 'Не удалось открыть ссылку');
+    } else if (state.shareDirectToken && !(state.user === 'admin' && !state.guestMode)) {
       const directRes = await fetch(`/api/share-items/by-token/${encodeURIComponent(state.shareDirectToken)}`);
       const directData = await directRes.json();
       state.shareDirectItem = directData.ok ? directData.item : null;
@@ -517,9 +532,9 @@ async function loadShareItems() {
 function viewShareMaterials() {
   const isAdmin = state.user === 'admin' && !state.guestMode;
   const isGuestView = !isAdmin;
-  let items = state.shareDirectToken && isGuestView ? (state.shareDirectItem ? [state.shareDirectItem] : []) : (state.shareItems || []);
+  let items = (state.shareDirectToken || state.shareSpecialToken) && isGuestView ? (state.shareDirectItem ? [state.shareDirectItem] : []) : (state.shareItems || []);
   if (isGuestView) items = items.filter(item => !isExpiredShareItem(item));
-  if (isGuestView && !state.shareDirectToken) items = items.filter(item => item.access !== 'link');
+  if (isGuestView && !state.shareDirectToken && !state.shareSpecialToken) items = items.filter(item => item.access !== 'link');
   const archivedItems = isAdmin ? items.filter(isExpiredShareItem) : [];
   const activeItems = isAdmin ? items.filter(item => !isExpiredShareItem(item)) : items;
   const matchesShareFilter = item => state.shareFilter === 'all'
@@ -539,14 +554,28 @@ function viewShareMaterials() {
   return `<div class="share-page">
     <div class="share-page-head"><button class="share-page-back" type="button" onclick="leaveSharePage()" aria-label="Назад">←</button><div class="share-page-mark">${IC.posts}</div><div class="share-page-title"><h1>Обмен материалами</h1><p>Файлы, ссылки и важная информация</p></div>${composerAction}</div>
     ${editor}
-    ${state.shareDirectToken && isGuestView ? '<button class="share-back-link" type="button" onclick="exitDirectShare()">← Все публикации</button>' : filterBar}
-    <section class="share-publications"><div class="share-section-heading"><h2>${state.shareDirectToken && isGuestView ? 'Публикация' : 'Публикации'}</h2><span>${filtered.length}</span></div>${list}</section>
+    ${(state.shareDirectToken || state.shareSpecialToken) && isGuestView ? '<button class="share-back-link" type="button" onclick="exitDirectShare()">← Все публикации</button>' : filterBar}
+    ${state.shareSpecialToken && isGuestView && !state.shareDirectItem ? renderSpecialShareGate() : `<section class="share-publications"><div class="share-section-heading"><h2>${(state.shareDirectToken || state.shareSpecialToken) && isGuestView ? 'Публикация' : 'Публикации'}</h2><span>${filtered.length}</span></div>${list}</section>`}
     ${archive}
   </div>`;
 }
 function isExpiredShareItem(item) { return Boolean(item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now()); }
 function setShareFilter(filter) { state.shareFilter = filter; render(); }
-function exitDirectShare() { state.shareDirectToken = ''; state.shareDirectItem = null; state.shareFilter = 'all'; history.replaceState(null, '', location.pathname); loadShareItems(); }
+function renderSpecialShareGate() {
+  return `<section class="share-link-gate"><div class="share-link-gate-icon">⌑</div><h2>${state.shareGateNeedsPassword ? 'Публикация защищена паролем' : 'Ссылка недоступна'}</h2><p>${escapeHtml(state.shareGateError || 'Введите пароль, чтобы открыть материал.')}</p>${state.shareGateNeedsPassword ? `<form onsubmit="event.preventDefault();openSpecialShare()"><input type="password" autocomplete="current-password" placeholder="Пароль" value="${escapeHtml(state.shareGatePassword)}" oninput="state.shareGatePassword=this.value"><button class="btn btn-primary" type="submit">Открыть публикацию</button></form>` : ''}</section>`;
+}
+async function openSpecialShare() {
+  state.shareGateError = 'Проверяем ссылку…'; render();
+  try {
+    const response = await fetch(`/api/share-links/${encodeURIComponent(state.shareSpecialToken)}/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: state.shareGatePassword }) });
+    const data = await response.json();
+    state.shareDirectItem = data.ok ? data.item : null;
+    state.shareGateNeedsPassword = Boolean(data.passwordRequired);
+    state.shareGateError = data.ok ? '' : (data.error || 'Ссылка недоступна');
+  } catch { state.shareDirectItem = null; state.shareGateError = 'Нет соединения с сервером'; }
+  render();
+}
+function exitDirectShare() { state.shareDirectToken = ''; state.shareSpecialToken = ''; state.shareDirectItem = null; state.shareGatePassword = ''; state.shareGateError = ''; state.shareGateNeedsPassword = false; state.shareFilter = 'all'; history.replaceState(null, '', location.pathname); loadShareItems(); }
 function leaveSharePage() { go(state.user === 'admin' && !state.guestMode ? 'dashboard' : 'home'); }
 function shareItemTitle(item) {
   if (item.title) return item.title;
@@ -572,7 +601,7 @@ function renderShareCard(item) {
       ${item.text ? `<div class="share-card-text">${escapeHtml(item.text)}</div>` : ''}
       ${files.length ? `<div class="share-attachment-list">${files.map((file,index) => `<div class="share-attachment share-file"><span class="share-file-icon">${escapeHtml((file.name.split('.').pop() || 'FILE').slice(0,4).toUpperCase())}</span><span class="share-attachment-info"><strong>${escapeHtml(file.name)}</strong><small>${escapeHtml(file.size || '')}</small></span><a class="share-attachment-action" href="${escapeHtml(file.url)}" title="Скачать файл ${index+1}" aria-label="Скачать ${escapeHtml(file.name)}">↓</a></div>`).join('')}</div>` : ''}
       ${links.length ? `<div class="share-attachment-list">${links.map(link => `<a class="share-attachment share-link" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer"><span class="share-link-icon">↗</span><span class="share-attachment-info"><strong>${escapeHtml(shareLinkLabel(link.url))}</strong><small>${escapeHtml(link.url)}</small></span><span class="share-attachment-action">↗</span></a>`).join('')}</div>` : ''}
-      <div class="share-card-footer"><span class="share-card-actions"><button class="share-action" type="button" onclick="openShareItem(${item.id})">Открыть</button>${item.text ? `<button class="share-action copy-text" type="button" onclick="copyShareText(${item.id})">Скопировать текст</button>` : ''}${isAdminShareItem(item) ? `<button class="share-action" type="button" onclick="copyShareLink(${item.id})">Копировать ссылку</button>` : ''}${state.user === 'admin' && !state.guestMode ? `<button class="share-action" type="button" onclick="editShareItem(${item.id})">Изменить</button><button class="share-action danger" type="button" onclick="deleteShareItem(${item.id})">Удалить</button>` : ''}</span></div>
+      <div class="share-card-footer"><span class="share-card-actions"><button class="share-action" type="button" onclick="openShareItem(${item.id})">Открыть</button>${item.text ? `<button class="share-action copy-text" type="button" onclick="copyShareText(${item.id})">Скопировать текст</button>` : ''}${state.user === 'admin' && !state.guestMode ? `<button class="share-action" type="button" onclick="openShareDialog(${item.id})">Поделиться</button><button class="share-action" type="button" onclick="editShareItem(${item.id})">Изменить</button><button class="share-action danger" type="button" onclick="deleteShareItem(${item.id})">Удалить</button>` : ''}</span></div>
     </div>
   </article>`;
 }
@@ -717,13 +746,89 @@ async function copyShareText(id) {
   if (message) message.textContent = 'Текст скопирован';
   else alert('Текст скопирован');
 }
-async function copyShareLink(id) {
+function openShareDialog(id) {
   const item = state.shareItems.find(entry => entry.id === id);
-  if (!item) return;
-  const shareUrl = `${location.origin}${location.pathname}?material=${encodeURIComponent(item.token)}`;
-  try { await navigator.clipboard.writeText(shareUrl); }
-  catch { const area=document.createElement('textarea'); area.value=shareUrl; area.style.position='fixed'; area.style.opacity='0'; document.body.appendChild(area); area.select(); document.execCommand('copy'); area.remove(); }
-  alert('Ссылка скопирована');
+  if (!item || state.user !== 'admin' || state.guestMode) return;
+  shareDialogItemId = id; shareDialogQr = ''; shareDialogMessage = '';
+  const activeLinks = (item.shareLinks || []).filter(link => !link.expiresAt || new Date(link.expiresAt).getTime() > Date.now());
+  shareDialogSelected = item.access === 'public' ? 'ordinary' : (activeLinks[0] ? `special:${activeLinks[0].id}` : '');
+  renderShareDialog();
+}
+function shareDialogUrl(item, selected = shareDialogSelected) {
+  if (selected === 'ordinary') return item.access === 'public' ? `${location.origin}${location.pathname}?material=${encodeURIComponent(item.token)}` : '';
+  const id = Number(String(selected).replace('special:', ''));
+  const link = (item.shareLinks || []).find(entry => entry.id === id);
+  return link ? `${location.origin}${location.pathname}?share=${encodeURIComponent(link.token)}` : '';
+}
+function renderShareDialog() {
+  const item = state.shareItems.find(entry => entry.id === shareDialogItemId);
+  if (!item) { closeModal(); return; }
+  const ordinaryUrl = shareDialogUrl(item, 'ordinary');
+  const specialLinks = item.shareLinks || [];
+  const selectedUrl = shareDialogUrl(item);
+  const root = document.getElementById('modal-root');
+  root.innerHTML = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-form share-manager-modal" role="dialog" aria-modal="true" aria-labelledby="share-manager-title" onclick="event.stopPropagation()">
+    <button class="share-manager-close" type="button" onclick="closeModal()" aria-label="Закрыть">×</button><span class="share-manager-mark">↗</span><h2 id="share-manager-title">Поделиться</h2><p class="share-manager-subtitle">${escapeHtml(shareItemTitle(item))}</p>
+    <div class="share-manager-section"><div class="share-manager-section-title">Обычная ссылка</div><div class="share-manager-link-row ${!ordinaryUrl?'disabled':''}"><label><input type="radio" name="share-link-choice" ${shareDialogSelected==='ordinary'?'checked':''} ${ordinaryUrl?'':'disabled'} onchange="selectShareLink('ordinary')"><span><b>С учётом настроек доступа</b><small>${ordinaryUrl?'Работают текущие настройки публикации':'Публикация доступна только по специальной ссылке'}</small></span></label><button type="button" class="share-manager-icon-button" ${ordinaryUrl?'':'disabled'} onclick="showShareQr('ordinary')" title="Создать QR-код" aria-label="Создать QR-код">▦</button></div></div>
+    <div class="share-manager-section"><div class="share-manager-section-title">Специальные ссылки</div>${specialLinks.length ? specialLinks.map(link => { const expired = link.expiresAt && new Date(link.expiresAt).getTime() <= Date.now(); const selection=`special:${link.id}`; return `<div class="share-manager-link-row ${expired?'disabled':''}"><label><input type="radio" name="share-link-choice" ${shareDialogSelected===selection?'checked':''} ${expired?'disabled':''} onchange="selectShareLink('${selection}')"><span><b>${link.hasPassword?'Защищена паролем':'Без пароля'}</b><small>${expired?'Срок истёк':link.expiresAt?`Действует до ${formatShareDateTime(link.expiresAt)}`:'Без срока действия'}</small></span></label><button type="button" class="share-manager-icon-button" ${expired?'disabled':''} onclick="showShareQr('special',${link.id})" title="Создать QR-код" aria-label="Создать QR-код">▦</button><button type="button" class="share-manager-revoke" onclick="revokeSpecialShareLink(${link.id})">Отозвать</button></div>`; }).join('') : '<p class="share-manager-empty">Пока специальных ссылок нет.</p>'}</div>
+    <details class="share-manager-create"><summary>＋ Создать специальную ссылку</summary><div class="share-manager-create-fields"><label>Пароль <input id="share-link-password" type="password" autocomplete="new-password" placeholder="Необязательно · от 4 символов"></label><label>Срок ссылки <span class="share-manager-expiry"><input id="share-link-quantity" type="number" min="1" step="1" value="1" disabled><select id="share-link-unit" onchange="document.getElementById('share-link-quantity').disabled=!this.value"><option value="">Бессрочно</option><option value="minutes">Минуты</option><option value="hours">Часы</option><option value="days">Дни</option></select></span></label><button type="button" class="btn btn-primary" onclick="createSpecialShareLink()">Создать ссылку</button></div></details>
+    ${shareDialogQr ? `<div class="share-manager-qr"><img src="${shareDialogQr}" alt="QR-код ссылки на публикацию"><span>Отсканируйте код, чтобы открыть публикацию</span></div>` : ''}
+    <div class="share-manager-footer"><span class="share-manager-message" role="status">${escapeHtml(shareDialogMessage)}</span><button type="button" class="btn btn-primary" ${selectedUrl?'':'disabled'} onclick="copySelectedShareLink()">Копировать выбранную ссылку</button></div>
+  </div></div>`;
+  document.body.style.overflow = 'hidden';
+}
+function selectShareLink(selection) { shareDialogSelected = selection; shareDialogQr = ''; shareDialogMessage = ''; renderShareDialog(); }
+async function copySelectedShareLink() {
+  const item = state.shareItems.find(entry => entry.id === shareDialogItemId);
+  const url = item && shareDialogUrl(item);
+  if (!url) return;
+  try { await navigator.clipboard.writeText(url); }
+  catch { const area = document.createElement('textarea'); area.value = url; area.style.position = 'fixed'; area.style.opacity = '0'; document.body.appendChild(area); area.select(); document.execCommand('copy'); area.remove(); }
+  shareDialogMessage = 'Ссылка скопирована'; renderShareDialog();
+}
+async function showShareQr(kind, linkId) {
+  const endpoint = kind === 'ordinary' ? `/api/share-items/${shareDialogItemId}/qr` : `/api/share-links/${linkId}/qr`;
+  try {
+    const response = await fetch(endpoint); const data = await response.json();
+    if (!data.ok) { shareDialogMessage = data.error || 'Не удалось создать QR-код'; shareDialogQr = ''; }
+    else { shareDialogQr = data.dataUrl; shareDialogSelected = kind === 'ordinary' ? 'ordinary' : `special:${linkId}`; shareDialogMessage = ''; }
+  } catch { shareDialogMessage = 'Нет соединения с сервером'; shareDialogQr = ''; }
+  renderShareDialog();
+}
+async function createSpecialShareLink() {
+  const password = document.getElementById('share-link-password')?.value || '';
+  const quantity = Number(document.getElementById('share-link-quantity')?.value || 1);
+  const unit = document.getElementById('share-link-unit')?.value || '';
+  let expiresAt = '';
+  if (unit) {
+    const unitMs = { minutes: 60000, hours: 3600000, days: 86400000 }[unit];
+    const date = new Date(Date.now() + quantity * unitMs);
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || !Number.isFinite(date.getTime())) { shareDialogMessage = 'Укажите корректный срок действия'; renderShareDialog(); return; }
+    expiresAt = date.toISOString();
+  }
+  try {
+    const response = await fetch(`/api/share-items/${shareDialogItemId}/share-links`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password, expiresAt }) });
+    const data = await response.json();
+    if (!data.ok) { shareDialogMessage = data.error || 'Не удалось создать ссылку'; renderShareDialog(); return; }
+    const item = state.shareItems.find(entry => entry.id === shareDialogItemId);
+    if (item) item.shareLinks = [data.link, ...(item.shareLinks || [])];
+    shareDialogSelected = `special:${data.link.id}`; shareDialogMessage = 'Специальная ссылка создана'; shareDialogQr = '';
+    renderShareDialog();
+  } catch { shareDialogMessage = 'Нет соединения с сервером'; renderShareDialog(); }
+}
+async function revokeSpecialShareLink(id) {
+  if (!confirm('Отозвать эту специальную ссылку? Она сразу перестанет открываться.')) return;
+  try {
+    const response = await fetch(`/api/share-links/${id}`, { method: 'DELETE' }); const data = await response.json();
+    if (!data.ok) { shareDialogMessage = data.error || 'Не удалось отозвать ссылку'; }
+    else {
+      const item = state.shareItems.find(entry => entry.id === shareDialogItemId);
+      if (item) item.shareLinks = (item.shareLinks || []).filter(link => link.id !== id);
+      if (shareDialogSelected === `special:${id}`) shareDialogSelected = item && item.access === 'public' ? 'ordinary' : '';
+      shareDialogQr = ''; shareDialogMessage = 'Доступ отозван';
+    }
+    renderShareDialog();
+  } catch { shareDialogMessage = 'Нет соединения с сервером'; renderShareDialog(); }
 }
 async function deleteShareItem(id) {
   if (!confirm('Удалить эту публикацию? Материал и прикреплённый файл станут недоступны.')) return;
@@ -2755,6 +2860,7 @@ function closeModal() {
   state.pickerTargetField = null;
   state.pickerQuery = '';
   state.pickerNewMode = false;
+  shareDialogItemId = null; shareDialogSelected = ''; shareDialogQr = ''; shareDialogMessage = '';
   postDraft = null;
   document.getElementById('modal-root').innerHTML = '';
   document.body.style.overflow = '';

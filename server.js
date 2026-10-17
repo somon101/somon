@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const express = require('express');
 const multer = require('multer');
-const { verifyPassword, parseCookies } = require('./auth');
+const QRCode = require('qrcode');
+const { hashPassword, verifyPassword, parseCookies } = require('./auth');
 const dbm = require('./db');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -329,6 +330,7 @@ function shareItemPayload(item, isAdmin = false) {
     })),
     access: isAdmin ? item.access : undefined,
     token: isAdmin ? item.token : undefined,
+    shareLinks: isAdmin ? dbm.listShareLinks(item.id).map(link => ({ id: link.id, token: link.token, hasPassword: Boolean(link.passwordHash), createdAt: link.createdAt, expiresAt: link.expiresAt })) : undefined,
     createdAt: item.createdAt, expiresAt: item.expiresAt,
   };
 }
@@ -411,7 +413,64 @@ app.put('/api/share-items/:id', requireAdmin, shareUpload.array('files'), (req, 
 
 app.get('/api/share-items/by-token/:token', (req, res) => {
   const item = dbm.getShareItemByToken(req.params.token);
-  if (!item) return res.status(404).json({ ok: false, error: 'Публикация не найдена или срок её действия истёк' });
+  if (!item || item.access !== 'public') return res.status(404).json({ ok: false, error: 'Публикация недоступна по обычной ссылке' });
+  res.json({ ok: true, item: shareItemPayload(item) });
+});
+
+app.post('/api/share-items/:id/share-links', requireAdmin, rateLimit(20, 60 * 1000), (req, res) => {
+  const item = dbm.getShareItem(req.params.id);
+  if (!item) return res.status(404).json({ ok: false, error: 'Публикация не найдена' });
+  if (item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now()) return res.status(410).json({ ok: false, error: 'Срок публикации истёк' });
+  const password = String(req.body.password || '');
+  if (password && (password.length < 4 || password.length > 128)) return res.status(400).json({ ok: false, error: 'Пароль должен содержать от 4 до 128 символов' });
+  let expiresAt = null;
+  try { expiresAt = parseShareExpiry(req.body.expiresAt); }
+  catch (error) { return res.status(400).json({ ok: false, error: error.message }); }
+  const link = dbm.createShareLink({ itemId: item.id, token: crypto.randomBytes(32).toString('base64url'), passwordHash: password ? hashPassword(password) : null, expiresAt });
+  res.json({ ok: true, link: { id: link.id, token: link.token, hasPassword: Boolean(link.passwordHash), createdAt: link.createdAt, expiresAt: link.expiresAt } });
+});
+
+app.delete('/api/share-links/:id', requireAdmin, (req, res) => {
+  const link = dbm.getShareLinkById(req.params.id);
+  if (!link) return res.status(404).json({ ok: false, error: 'Ссылка уже отозвана или не найдена' });
+  dbm.deleteShareLink(link.id);
+  res.json({ ok: true });
+});
+
+app.get('/api/share-items/:id/qr', requireAdmin, async (req, res) => {
+  const item = dbm.getShareItem(req.params.id);
+  if (!item || item.access !== 'public' || (item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now())) {
+    return res.status(404).json({ ok: false, error: 'Обычная ссылка недоступна при текущих настройках публикации' });
+  }
+  const url = `${req.protocol}://${req.get('host')}/?material=${encodeURIComponent(item.token)}`;
+  try { res.json({ ok: true, dataUrl: await QRCode.toDataURL(url, { width: 280, margin: 1, errorCorrectionLevel: 'M' }) }); }
+  catch { res.status(500).json({ ok: false, error: 'Не удалось создать QR-код' }); }
+});
+
+app.get('/api/share-links/:id/qr', requireAdmin, async (req, res) => {
+  const link = dbm.getShareLinkById(req.params.id);
+  const item = link && dbm.getShareItem(link.itemId);
+  if (!link || !item || (link.expiresAt && new Date(link.expiresAt).getTime() <= Date.now()) || (item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now())) {
+    return res.status(404).json({ ok: false, error: 'Ссылка больше не действует' });
+  }
+  const url = `${req.protocol}://${req.get('host')}/?share=${encodeURIComponent(link.token)}`;
+  try { res.json({ ok: true, dataUrl: await QRCode.toDataURL(url, { width: 280, margin: 1, errorCorrectionLevel: 'M' }) }); }
+  catch { res.status(500).json({ ok: false, error: 'Не удалось создать QR-код' }); }
+});
+
+app.post('/api/share-links/:token/open', rateLimit(12, 60 * 1000), (req, res) => {
+  const link = dbm.getShareLinkByToken(req.params.token);
+  const item = link && dbm.getShareItem(link.itemId);
+  const now = Date.now();
+  if (!link || !item || (link.expiresAt && new Date(link.expiresAt).getTime() <= now) || (item.expiresAt && new Date(item.expiresAt).getTime() <= now)) {
+    return res.status(404).json({ ok: false, error: 'Ссылка или публикация больше не действует' });
+  }
+  if (link.passwordHash && !verifyPassword(String(req.body.password || ''), link.passwordHash)) {
+    return res.status(401).json({ ok: false, passwordRequired: true, error: req.body.password ? 'Неверный пароль' : 'Для доступа введите пароль' });
+  }
+  const maxAge = Math.max(60, Math.min(12 * 60 * 60, Math.floor(((link.expiresAt ? new Date(link.expiresAt).getTime() : now + 12 * 60 * 60 * 1000) - now) / 1000)));
+  const secure = COOKIE_SECURE ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `share_${link.token}=1; HttpOnly; Path=/api/share-files; Max-Age=${maxAge}; SameSite=Lax${secure}`);
   res.json({ ok: true, item: shareItemPayload(item) });
 });
 
@@ -419,6 +478,15 @@ app.get('/api/share-files/:name', (req, res) => {
   const name = path.basename(req.params.name);
   const item = dbm.findActiveShareFile(name);
   if (!item) return res.status(404).send('Материал не найден или срок его действия истёк');
+  if (item.access === 'link' && (!req.user || req.user.role !== 'admin')) {
+    const cookies = parseCookies(req);
+    const authorized = Object.keys(cookies).some(key => {
+      if (!key.startsWith('share_') || cookies[key] !== '1') return false;
+      const link = dbm.getShareLinkByToken(key.slice(6));
+      return Boolean(link && link.itemId === item.id && (!link.expiresAt || new Date(link.expiresAt).getTime() > Date.now()));
+    });
+    if (!authorized) return res.status(403).send('Для скачивания откройте материал по действующей ссылке');
+  }
   const fp = path.join(SHARE_UPLOAD_DIR, name);
   if (!fs.existsSync(fp)) return res.status(404).send('Файл не найден');
   const file = item.files.find(entry => entry.name === name);

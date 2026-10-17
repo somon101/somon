@@ -45,6 +45,14 @@ db.exec(`
     created_at TEXT NOT NULL,
     expires_at TEXT
   );
+  CREATE TABLE IF NOT EXISTS share_links (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id INTEGER NOT NULL,
+    token TEXT NOT NULL UNIQUE,
+    password_hash TEXT,
+    created_at TEXT NOT NULL,
+    expires_at TEXT
+  );
 `);
 
 // Extend databases created by earlier versions of material exchange.
@@ -245,11 +253,30 @@ function findActiveShareFile(fileName) {
 function getShareItemByToken(token) {
   return listShareItems(false).find(item => item.token === token) || null;
 }
+function createShareLink(link) {
+  const result = db.prepare('INSERT INTO share_links (item_id, token, password_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
+    .run(Number(link.itemId), link.token, link.passwordHash || null, new Date().toISOString(), link.expiresAt || null);
+  return getShareLinkById(Number(result.lastInsertRowid));
+}
+function getShareLinkById(id) {
+  const row = db.prepare('SELECT * FROM share_links WHERE id = ?').get(Number(id));
+  return row ? { id: row.id, itemId: row.item_id, token: row.token, passwordHash: row.password_hash, createdAt: row.created_at, expiresAt: row.expires_at } : null;
+}
+function getShareLinkByToken(token) {
+  const row = db.prepare('SELECT * FROM share_links WHERE token = ?').get(String(token));
+  return row ? { id: row.id, itemId: row.item_id, token: row.token, passwordHash: row.password_hash, createdAt: row.created_at, expiresAt: row.expires_at } : null;
+}
+function listShareLinks(itemId) {
+  return db.prepare('SELECT * FROM share_links WHERE item_id = ? ORDER BY created_at DESC, id DESC').all(Number(itemId))
+    .map(row => ({ id: row.id, itemId: row.item_id, token: row.token, passwordHash: row.password_hash, createdAt: row.created_at, expiresAt: row.expires_at }));
+}
+function deleteShareLink(id) { db.prepare('DELETE FROM share_links WHERE id = ?').run(Number(id)); }
 function updateShareItem(id, item) {
   db.prepare("UPDATE share_items SET title = ?, body = ?, url = '', file_name = '', file_original_name = '', file_size = '', links_json = ?, files_json = ?, access = ?, expires_at = ? WHERE id = ?")
     .run(item.title || '', item.text || '', JSON.stringify(item.links || []), JSON.stringify(item.files || []), item.access === 'link' ? 'link' : 'public', item.expiresAt || null, Number(id));
 }
 function deleteShareItem(id) {
+  db.prepare('DELETE FROM share_links WHERE item_id = ?').run(Number(id));
   db.prepare('DELETE FROM share_items WHERE id = ?').run(Number(id));
 }
 
@@ -258,5 +285,6 @@ module.exports = {
   getUserByLogin, getUserById, listUsers, countUsers, createUser, updateUser, deleteUser,
   createSession, getSessionUser, deleteSession,
   listShareItems, createShareItem, getShareItem, getShareItemByToken, findActiveShareFile, updateShareItem, deleteShareItem,
+  createShareLink, getShareLinkById, getShareLinkByToken, listShareLinks, deleteShareLink,
   SESSION_TTL_MS,
 };
