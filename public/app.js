@@ -138,6 +138,8 @@ let syncTimer = null;
 let shareCountdownInterval = null;
 let needsSetup = false;
 let profilePhotoObjectUrl = '';
+let profileCollectionCoverObjectUrl = '';
+let profileCollectionCoverRemoved = false;
 let profileCropTouched = false;
 let profileCropDrag = null;
 
@@ -2491,12 +2493,14 @@ function viewProfile() {
           <div class="dashboard-panel-head"><div><h2>Недавние записи</h2><p>Последние добавленные в дневник</p></div><button class="text-link" type="button" onclick="openRecentRecord('chain')">Открыть записи <span>→</span></button></div>
           <div class="recent-record-list">${recentHTML}</div>
         </section>
-        ${renderProfileCollectionPanel('books', books, isAdmin)}
-        ${renderProfileCollectionPanel('watchedVideos', videos, isAdmin)}
-        ${renderProfileCollectionPanel('listenedMusic', music, isAdmin)}
-        ${renderProfileCollectionPanel('quotes', quotes, isAdmin)}
-        ${renderProfileCollectionPanel('journal', journal, isAdmin)}
-        ${renderProfileCollectionPanel('notes', notes, isAdmin)}
+        <div class="profile-collections-grid">
+          ${renderProfileCollectionPanel('books', books, isAdmin)}
+          ${renderProfileCollectionPanel('watchedVideos', videos, isAdmin)}
+          ${renderProfileCollectionPanel('listenedMusic', music, isAdmin)}
+          ${renderProfileCollectionPanel('quotes', quotes, isAdmin)}
+          ${renderProfileCollectionPanel('journal', journal, isAdmin)}
+          ${renderProfileCollectionPanel('notes', notes, isAdmin)}
+        </div>
       </div>
       <aside class="profile-overview-side">
         <section class="dashboard-panel profile-settings-panel">
@@ -2516,13 +2520,13 @@ function viewAuthorProfile() {
     const entries = normalizeProfileCollection(type, profile[type] || []);
     return entries.length ? renderProfileCollectionPanel(type, entries, false, true) : '';
   }).join('');
-  return `<div class="author-profile-page"><button class="breadcrumb" type="button" onclick="closeAuthorProfile()">← Назад к публикации</button><section class="profile-card author-profile-card"><div class="profile-avatar ${profile.photo ? 'profile-avatar-clickable' : ''}" ${profile.photo ? `role="button" tabindex="0" title="Открыть фото" onclick="openAuthorPhotoPreview()"` : ''}>${profile.photo ? `<img src="${escapeHtml(profile.photo)}" alt="Фото профиля" style="${profilePhotoImageStyle(profile)}">` : escapeHtml(initial)}</div><div class="profile-name">${escapeHtml(name)}</div><div class="author-profile-login">@${escapeHtml(profile.login)}</div>${profile.bio ? `<div class="profile-summary-bio"><span>О себе</span><p>${escapeHtml(profile.bio)}</p></div>` : ''}<div class="author-profile-readonly">Профиль автора · только просмотр</div></section>${collections}</div>`;
+  return `<div class="author-profile-page"><button class="breadcrumb" type="button" onclick="closeAuthorProfile()">← Назад к публикации</button><section class="profile-card author-profile-card"><div class="profile-avatar ${profile.photo ? 'profile-avatar-clickable' : ''}" ${profile.photo ? `role="button" tabindex="0" title="Открыть фото" onclick="openAuthorPhotoPreview()"` : ''}>${profile.photo ? `<img src="${escapeHtml(profile.photo)}" alt="Фото профиля" style="${profilePhotoImageStyle(profile)}">` : escapeHtml(initial)}</div><div class="profile-name">${escapeHtml(name)}</div><div class="author-profile-login">@${escapeHtml(profile.login)}</div>${profile.bio ? `<div class="profile-summary-bio"><span>О себе</span><p>${escapeHtml(profile.bio)}</p></div>` : ''}<div class="author-profile-readonly">Профиль автора · только просмотр</div></section><div class="profile-collections-grid author-collections-grid">${collections}</div></div>`;
 }
 const PROFILE_COLLECTION_CONFIG = {
-  books: { title: 'Прочитанные книги', count: 'книг', icon: '▤', primary: 'title', meta: 'author', primaryLabel: 'Название книги', metaLabel: 'Автор', link: false },
-  watchedVideos: { title: 'Просмотренные видео', count: 'видео', icon: '▶', primary: 'title', meta: 'creator', primaryLabel: 'Название видео', metaLabel: 'Автор или канал', link: true, linkLabel: 'Ссылка на видео' },
-  listenedMusic: { title: 'Прослушанная музыка', count: 'записей', icon: '♫', primary: 'title', meta: 'artist', primaryLabel: 'Название композиции', metaLabel: 'Исполнитель', link: true, linkLabel: 'Ссылка на композицию' },
-  quotes: { title: 'Мои цитаты', count: 'цитат', icon: '❝', primary: 'text', meta: 'source', primaryLabel: 'Цитата', metaLabel: 'Автор или источник', multiline: true, link: false },
+  books: { title: 'Прочитанные книги', count: 'книг', icon: '▤', primary: 'title', characterField: 'authorCharacterId', legacyPersonField: 'author', primaryLabel: 'Название книги', metaLabel: 'Автор · персонаж', bookmarkPage: true, link: false },
+  watchedVideos: { title: 'Просмотренные видео', count: 'видео', icon: '▶', primary: 'title', characterField: 'creatorCharacterId', legacyPersonField: 'creator', primaryLabel: 'Название видео', metaLabel: 'Автор или канал · персонаж', cover: true, link: true, linkLabel: 'Ссылка на видео' },
+  listenedMusic: { title: 'Прослушанная музыка', count: 'записей', icon: '♫', primary: 'title', characterField: 'artistCharacterId', legacyPersonField: 'artist', primaryLabel: 'Название композиции', metaLabel: 'Исполнитель · персонаж', link: true, linkLabel: 'Ссылка на композицию' },
+  quotes: { title: 'Мои цитаты', count: 'цитат', icon: '❝', primary: 'text', characterField: 'authorCharacterId', legacyPersonField: 'source', primaryLabel: 'Цитата', metaLabel: 'Автор · персонаж', multiline: true, link: false },
   journal: { title: 'Дневник', count: 'записей', icon: '▤', primary: 'title', meta: 'date', primaryLabel: 'Заголовок записи', metaLabel: 'Дата', body: 'text', bodyLabel: 'Текст записи', bodyPlaceholder: 'Что произошло?', emptyTitle: 'Запись дневника', bodyRequired: true, optionalPrimary: true, date: true, link: false },
   notes: { title: 'Заметки', count: 'заметок', icon: '✎', primary: 'title', meta: 'tag', primaryLabel: 'Заголовок', metaLabel: 'Тема или метка', body: 'text', bodyLabel: 'Текст заметки', bodyPlaceholder: 'Текст заметки…', emptyTitle: 'Заметка', bodyRequired: true, optionalPrimary: true, link: false },
 };
@@ -2533,9 +2537,11 @@ function normalizeProfileCollection(type, entries) {
   return entries.map((entry,index) => ({
     id: String(entry?.id || `legacy-${type}-${index + 1}`),
     [config.primary]: String(entry?.[config.primary] || '').trim(),
-    [config.meta]: String(entry?.[config.meta] || '').trim(),
+    ...(config.characterField ? { [config.characterField]: entry?.[config.characterField] != null && entry[config.characterField] !== '' ? String(entry[config.characterField]) : [...(state.characters || []), ...(state.authorProfile?.characters || [])].find(character => config.legacyPersonField && charLabel(character).trim().toLowerCase() === String(entry?.[config.legacyPersonField] || '').trim().toLowerCase())?.id ?? '' } : { [config.meta]: String(entry?.[config.meta] || '').trim() }),
     ...(config.link ? { url: String(entry?.url || '').trim() } : {}),
     ...(config.body ? { [config.body]: String(entry?.[config.body] || '').trim() } : {}),
+    ...(config.cover ? { cover: String(entry?.cover || '').trim() } : {}),
+    ...(config.bookmarkPage ? { bookmarkPage: entry?.bookmarkPage ? String(entry.bookmarkPage) : '' } : {}),
   })).filter(entry => entry[config.primary] || (config.body && entry[config.body]));
 }
 function safeExternalUrl(raw) {
@@ -2545,12 +2551,17 @@ function renderProfileCollectionPanel(type, entries, isAdmin = false, isPublic =
   const config = PROFILE_COLLECTION_CONFIG[type];
   const count = entries.length;
   const counter = type === 'books' ? `${count} ${count === 1 ? 'книга' : count < 5 ? 'книги' : 'книг'}` : `${count} ${config.count}`;
-  return `<section class="dashboard-panel profile-books-panel ${isPublic ? 'author-books-panel' : ''}"><div class="dashboard-panel-head"><div><h2>${config.title}</h2><p>${counter}</p></div>${isAdmin ? `<button class="text-link" type="button" onclick="openProfileCollectionModal('${type}')">Добавить <span>＋</span></button>` : ''}</div>${entries.length ? `<div class="profile-books-list">${entries.map((entry,index) => {
+  return `<section class="dashboard-panel profile-books-panel profile-collection-${type} ${isPublic ? 'author-books-panel' : ''}"><div class="dashboard-panel-head"><div><h2>${config.title}</h2><p>${counter}</p></div>${isAdmin ? `<button class="text-link" type="button" onclick="openProfileCollectionModal('${type}')">Добавить <span>＋</span></button>` : ''}</div>${entries.length ? `<div class="profile-books-list">${entries.map((entry,index) => {
     const primary = entry[config.primary] || (config.body ? config.emptyTitle : '');
-    const meta = entry[config.meta];
+    const meta = config.characterField ? profileCharacterLabel(entry[config.characterField]) : entry[config.meta];
     const url = config.link ? safeExternalUrl(entry.url) : '';
-    return `<div class="profile-book-entry ${type === 'quotes' ? 'profile-quote-entry' : ''}"><span class="profile-book-icon" aria-hidden="true">${config.icon}</span><span class="profile-book-copy">${type === 'quotes' ? `<blockquote>${escapeHtml(primary)}</blockquote>` : `<strong>${escapeHtml(primary)}</strong>`}${meta ? `<small>${config.date ? escapeHtml(formatDate(meta)) : escapeHtml(meta)}</small>` : ''}${config.body && entry[config.body] ? `<p class="profile-collection-body">${escapeHtml(entry[config.body])}</p>` : ''}${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Открыть ↗</a>` : ''}</span><span class="profile-book-number">${String(index + 1).padStart(2,'0')}</span>${isAdmin ? `<span class="profile-book-actions"><button type="button" onclick="openProfileCollectionModal('${type}','${escapeHtml(entry.id)}')">Изменить</button><button type="button" onclick="deleteProfileCollectionEntry('${type}','${escapeHtml(entry.id)}')">Удалить</button></span>` : ''}</div>`;
+    return `<div class="profile-book-entry ${type === 'quotes' ? 'profile-quote-entry' : ''}">${config.cover && entry.cover ? `<img class="profile-video-cover" src="${escapeHtml(entry.cover)}" alt="Обложка: ${escapeHtml(primary)}" loading="lazy">` : `<span class="profile-book-icon profile-icon-${type}" aria-hidden="true">${config.icon}</span>`}<span class="profile-book-copy">${type === 'quotes' ? `<blockquote>${escapeHtml(primary)}</blockquote>` : `<strong>${escapeHtml(primary)}</strong>`}${meta ? `<small>${config.date ? escapeHtml(formatDate(meta)) : escapeHtml(meta)}</small>` : ''}${config.bookmarkPage && entry.bookmarkPage ? `<small>Закладка · стр. ${escapeHtml(entry.bookmarkPage)}</small>` : ''}${config.body && entry[config.body] ? `<p class="profile-collection-body">${escapeHtml(entry[config.body])}</p>` : ''}${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Открыть ↗</a>` : ''}</span><span class="profile-book-number">${String(index + 1).padStart(2,'0')}</span>${isAdmin ? `<span class="profile-book-actions"><button type="button" onclick="openProfileCollectionModal('${type}','${escapeHtml(entry.id)}')">Изменить</button><button type="button" onclick="deleteProfileCollectionEntry('${type}','${escapeHtml(entry.id)}')">Удалить</button></span>` : ''}</div>`;
   }).join('')}</div>` : `<div class="profile-books-empty">Пока нет записей.${isAdmin ? ' Нажмите «Добавить», чтобы внести первую.' : ''}</div>`}</section>`;
+}
+function profileCharacterLabel(id) {
+  if (id === '' || id == null) return '';
+  const character = [...(state.characters || []), ...(state.authorProfile?.characters || [])].find(item => String(item.id) === String(id));
+  return character ? charLabel(character) : '';
 }
 function openAuthorPhotoPreview() {
   const profile = state.authorProfile || getPublicAuthor();
@@ -2627,32 +2638,76 @@ function openProfileCollectionModal(type, entryId = '') {
   const primaryField = config.multiline
     ? `<textarea id="collection-primary" rows="4" placeholder="${escapeHtml(config.primaryLabel)}">${escapeHtml(entry?.[config.primary] || '')}</textarea>`
     : `<input id="collection-primary" value="${escapeHtml(entry?.[config.primary] || '')}" placeholder="${escapeHtml(config.primaryLabel)}" autofocus>`;
-  const metaField = config.date
+  const metaField = config.characterField
+    ? `<select id="collection-meta"><option value="">Автор не указан</option>${state.characters.map(character => `<option value="${escapeHtml(character.id)}" ${String(entry?.[config.characterField] || '') === String(character.id) ? 'selected' : ''}>${escapeHtml(charLabel(character))}</option>`).join('')}</select>${state.characters.length ? '' : '<small class="form-hint">Сначала добавьте персонажа в разделе «Персонажи».</small>'}`
+    : config.date
     ? `<input id="collection-meta" type="date" value="${escapeHtml(entry?.[config.meta] || new Date().toISOString().slice(0,10))}">`
     : `<input id="collection-meta" value="${escapeHtml(entry?.[config.meta] || '')}" placeholder="Необязательно">`;
+  const bookmarkField = config.bookmarkPage ? `<div class="form-group"><label for="collection-bookmark">Закладка · номер страницы</label><input id="collection-bookmark" type="number" min="1" step="1" value="${escapeHtml(entry?.bookmarkPage || '')}" placeholder="Например, 125"></div>` : '';
+  const coverField = config.cover ? `<div class="form-group"><label>Обложка видео · необязательно</label><div class="collection-cover-control"><img id="collection-cover-preview" src="${escapeHtml(entry?.cover || '')}" alt="Предпросмотр обложки" ${entry?.cover ? '' : 'hidden'}><input id="collection-cover" type="file" accept="image/*" onchange="previewCollectionCover(event)"><button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('collection-cover').click()">${entry?.cover ? 'Изменить обложку' : 'Выбрать обложку'}</button>${entry?.cover ? '<button class="btn btn-ghost btn-sm" id="collection-cover-remove" type="button" onclick="removeCollectionCover()">Убрать</button>' : ''}<small class="form-hint">Загрузите изображение с устройства.</small></div></div>` : '';
+  profileCollectionCoverRemoved = false;
+  if (profileCollectionCoverObjectUrl) URL.revokeObjectURL(profileCollectionCoverObjectUrl);
+  profileCollectionCoverObjectUrl = '';
   const root = document.getElementById('modal-root');
-  root.innerHTML = `<div class="modal-backdrop" onclick="closeModal(event)"><div class="modal-form profile-book-modal" role="dialog" aria-modal="true" aria-labelledby="profile-book-title" onclick="event.stopPropagation()"><h2 id="profile-book-title">${escapeHtml(title)} · ${escapeHtml(config.title.toLowerCase())}</h2>${config.optionalPrimary ? '' : `<div class="form-group"><label for="collection-primary">${escapeHtml(config.primaryLabel)}</label>${primaryField}</div>`}${config.optionalPrimary ? `<div class="form-group"><label for="collection-primary">${escapeHtml(config.primaryLabel)} · необязательно</label>${primaryField}</div>` : ''}<div class="form-group"><label for="collection-meta">${escapeHtml(config.metaLabel)}</label>${metaField}</div>${config.body ? `<div class="form-group"><label for="collection-body">${escapeHtml(config.bodyLabel)}</label><textarea id="collection-body" rows="5" placeholder="${escapeHtml(config.bodyPlaceholder || 'Напишите текст…')}">${escapeHtml(entry?.[config.body] || '')}</textarea></div>` : ''}${config.link ? `<div class="form-group"><label for="collection-url">${escapeHtml(config.linkLabel)}</label><input id="collection-url" type="url" value="${escapeHtml(entry?.url || '')}" placeholder="https://"></div>` : ''}<div class="modal-form-actions"><button class="btn btn-ghost" type="button" onclick="closeModal()">Отмена</button><button class="btn btn-primary" type="button" onclick="saveProfileCollectionEntry('${type}','${escapeHtml(entry?.id || '')}')">Сохранить</button></div></div></div>`;
+  root.innerHTML = `<div class="modal-backdrop" onclick="closeModal(event)"><div class="modal-form profile-book-modal" role="dialog" aria-modal="true" aria-labelledby="profile-book-title" onclick="event.stopPropagation()"><h2 id="profile-book-title">${escapeHtml(title)} · ${escapeHtml(config.title.toLowerCase())}</h2>${config.optionalPrimary ? '' : `<div class="form-group"><label for="collection-primary">${escapeHtml(config.primaryLabel)}</label>${primaryField}</div>`}${config.optionalPrimary ? `<div class="form-group"><label for="collection-primary">${escapeHtml(config.primaryLabel)} · необязательно</label>${primaryField}</div>` : ''}<div class="form-group"><label for="collection-meta">${escapeHtml(config.metaLabel)}</label>${metaField}</div>${bookmarkField}${coverField}${config.body ? `<div class="form-group"><label for="collection-body">${escapeHtml(config.bodyLabel)}</label><textarea id="collection-body" rows="5" placeholder="${escapeHtml(config.bodyPlaceholder || 'Напишите текст…')}">${escapeHtml(entry?.[config.body] || '')}</textarea></div>` : ''}${config.link ? `<div class="form-group"><label for="collection-url">${escapeHtml(config.linkLabel)}</label><input id="collection-url" type="url" value="${escapeHtml(entry?.url || '')}" placeholder="https://"></div>` : ''}<div class="modal-form-actions"><button class="btn btn-ghost" type="button" onclick="closeModal()">Отмена</button><button class="btn btn-primary" id="collection-save" type="button" onclick="saveProfileCollectionEntry('${type}','${escapeHtml(entry?.id || '')}')">Сохранить</button></div></div></div>`;
   document.body.style.overflow = 'hidden';
 }
-function saveProfileCollectionEntry(type, entryId = '') {
+function previewCollectionCover(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) { alert('Выберите файл изображения'); event.target.value = ''; return; }
+  if (file.size > 25 * 1024 * 1024) { alert('Размер изображения не должен превышать 25 МБ'); event.target.value = ''; return; }
+  if (profileCollectionCoverObjectUrl) URL.revokeObjectURL(profileCollectionCoverObjectUrl);
+  profileCollectionCoverObjectUrl = URL.createObjectURL(file);
+  const preview = document.getElementById('collection-cover-preview');
+  preview.src = profileCollectionCoverObjectUrl;
+  preview.hidden = false;
+  profileCollectionCoverRemoved = false;
+}
+function removeCollectionCover() {
+  profileCollectionCoverRemoved = true;
+  const preview = document.getElementById('collection-cover-preview');
+  if (preview) { preview.removeAttribute('src'); preview.hidden = true; }
+  const input = document.getElementById('collection-cover');
+  if (input) input.value = '';
+  const button = document.getElementById('collection-cover-remove');
+  if (button) button.hidden = true;
+}
+async function saveProfileCollectionEntry(type, entryId = '') {
   if (state.user !== 'admin') return;
   const config = PROFILE_COLLECTION_CONFIG[type];
   if (!config) return;
   const primary = document.getElementById('collection-primary')?.value.trim() || '';
   const meta = document.getElementById('collection-meta')?.value.trim() || '';
+  const bookmarkPage = config.bookmarkPage ? document.getElementById('collection-bookmark')?.value.trim() || '' : '';
   const body = config.body ? document.getElementById('collection-body')?.value.trim() || '' : '';
   const url = config.link ? document.getElementById('collection-url')?.value.trim() || '' : '';
   if (!primary && !config.optionalPrimary) { alert(`Заполните поле «${config.primaryLabel}»`); return; }
   if (config.bodyRequired && !body) { alert('Введите текст заметки'); return; }
+  if (bookmarkPage && (!Number.isInteger(Number(bookmarkPage)) || Number(bookmarkPage) < 1)) { alert('Укажите номер страницы закладки'); return; }
   if (url && !safeExternalUrl(url)) { alert('Укажите корректную ссылку, начинающуюся с http:// или https://'); return; }
   const entries = normalizeProfileCollection(type, state[type]);
   const id = entryId || (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${type}-${Date.now()}`);
-  const next = { id, [config.primary]: primary, [config.meta]: meta, ...(config.link ? { url } : {}), ...(config.body ? { [config.body]: body } : {}) };
+  const saveButton = document.getElementById('collection-save');
+  if (saveButton) { saveButton.disabled = true; saveButton.textContent = 'Сохраняю…'; }
+  let cover = entries.find(entry => entry.id === id)?.cover || '';
+  const coverFile = config.cover ? document.getElementById('collection-cover')?.files?.[0] : null;
+  if (coverFile) {
+    const [uploaded] = await uploadFiles([coverFile], 'public');
+    if (!uploaded?.url) { if (saveButton) { saveButton.disabled = false; saveButton.textContent = 'Сохранить'; } alert('Не удалось загрузить обложку. Попробуйте ещё раз.'); return; }
+    cover = uploaded.url;
+  } else if (profileCollectionCoverRemoved) cover = '';
+  const next = { id, [config.primary]: primary, ...(config.characterField ? { [config.characterField]: meta } : { [config.meta]: meta }), ...(config.link ? { url } : {}), ...(config.body ? { [config.body]: body } : {}), ...(config.bookmarkPage ? { bookmarkPage: bookmarkPage ? Number(bookmarkPage) : null } : {}), ...(config.cover ? { cover } : {}) };
   const index = entries.findIndex(entry => entry.id === id);
   if (index >= 0) entries[index] = next; else entries.push(next);
   state[type] = entries;
   if (state.publicAuthor) state.publicAuthor[type] = entries;
   closeModal(); render();
+}
+function clearProfileCollectionPreview() {
+  if (profileCollectionCoverObjectUrl) URL.revokeObjectURL(profileCollectionCoverObjectUrl);
+  profileCollectionCoverObjectUrl = '';
+  profileCollectionCoverRemoved = false;
 }
 function deleteProfileCollectionEntry(type, entryId) {
   const config = PROFILE_COLLECTION_CONFIG[type];
@@ -3032,6 +3087,7 @@ function closeModal() {
   if (photoPreview) { photoPreview.remove(); return; }
   if (profilePhotoObjectUrl) URL.revokeObjectURL(profilePhotoObjectUrl);
   profilePhotoObjectUrl = '';
+  clearProfileCollectionPreview();
   profileCropDrag = null;
   state.settingsOpen = false;
   state.pickerOpen = false;

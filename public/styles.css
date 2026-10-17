@@ -1425,6 +1425,35 @@ input[type="date"] { color-scheme: light; }
 .profile-collection-body { margin-top: 4px; color: var(--text-2); font-size: 11px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .profile-book-copy a { width: fit-content; color: var(--accent); font-size: 10px; text-decoration: none; }
 .profile-book-copy a:hover { text-decoration: underline; }
+.profile-collections-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.profile-collections-grid .profile-books-panel { min-width: 0; margin: 0; padding: 13px 16px; border-radius: 16px; }
+.profile-collections-grid .dashboard-panel-head { margin-bottom: 8px; }
+.profile-collections-grid .dashboard-panel-head h2 { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.profile-collections-grid .dashboard-panel-head h2::before { content: ''; width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--collection-color, var(--accent)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--collection-color, var(--accent)) 12%, transparent); }
+.profile-collections-grid .dashboard-panel-head p { font-size: 10px; }
+.profile-collection-books { --collection-color: #765cf4; }
+.profile-collection-watchedVideos { --collection-color: #e26b58; }
+.profile-collection-listenedMusic { --collection-color: #d39a28; }
+.profile-collection-quotes { --collection-color: #368d73; }
+.profile-collection-journal { --collection-color: #457cc4; }
+.profile-collection-notes { --collection-color: #bd6ba9; }
+.profile-collections-grid .profile-books-list { max-height: 230px; overflow: auto; scrollbar-width: thin; }
+.profile-collections-grid .profile-book-entry { gap: 9px; padding: 8px 1px; }
+.profile-collections-grid .profile-book-icon { width: 31px; height: 31px; flex-basis: 31px; border-radius: 9px; color: var(--collection-color, var(--accent)); background: color-mix(in srgb, var(--collection-color, var(--accent)) 11%, white); }
+.profile-icon-books { --collection-color: #765cf4; }
+.profile-icon-watchedVideos { --collection-color: #e26b58; }
+.profile-icon-listenedMusic { --collection-color: #d39a28; }
+.profile-icon-quotes { --collection-color: #368d73; }
+.profile-icon-journal { --collection-color: #457cc4; }
+.profile-icon-notes { --collection-color: #bd6ba9; }
+.profile-video-cover { width: 48px; height: 40px; flex: 0 0 48px; border: 1px solid var(--border); border-radius: 9px; object-fit: cover; background: var(--surface-2); }
+.collection-cover-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.collection-cover-control img { width: 92px; height: 64px; object-fit: cover; border: 1px solid var(--border); border-radius: 10px; }
+.collection-cover-control input[type="file"] { display: none; }
+.collection-cover-control .form-hint { flex-basis: 100%; }
+.profile-book-modal select { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); background: var(--surface); font: inherit; }
+.author-collections-grid { margin-top: 14px; }
+@media (max-width: 700px) { .profile-collections-grid { grid-template-columns: 1fr; gap: 10px; } .profile-collections-grid .profile-books-list { max-height: 190px; } }
 .profile-book-number { color: var(--text-3); font-size: 10px; font-variant-numeric: tabular-nums; }
 .profile-book-actions { display: flex; align-items: center; gap: 5px; }
 .profile-book-actions button { padding: 5px 7px; border: 0; border-radius: 7px; color: var(--text-2); background: var(--surface-2); font: inherit; font-size: 9px; font-weight: 700; cursor: pointer; }

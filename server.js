@@ -240,7 +240,14 @@ app.put('/api/state', requireAuth, (req, res) => {
     if (key === 'profile') {
       if (val && typeof val === 'object' && !Array.isArray(val)) data.profile = val;
     } else if (Array.isArray(val)) {
-      data[key] = val;
+      if (req.user.role === 'admin' && ['books', 'watchedVideos', 'listenedMusic', 'quotes'].includes(key)) {
+        const personField = { books: 'authorCharacterId', watchedVideos: 'creatorCharacterId', listenedMusic: 'artistCharacterId', quotes: 'authorCharacterId' }[key];
+        const characterIds = new Set((data.characters || []).map(character => String(character.id)));
+        data[key] = val.map(item => {
+          const personId = item?.[personField] == null || item[personField] === '' ? null : String(item[personField]);
+          return { ...item, [personField]: personId && characterIds.has(personId) ? item[personField] : null };
+        });
+      } else data[key] = val;
     }
   }
   dbm.setData(data);
@@ -315,16 +322,30 @@ app.delete('/api/users/:id', requireAdmin, (req, res) => {
 function getPublicAuthorPayload(data = dbm.getData()) {
   const owner = dbm.listUsers().find(user => user.role === 'admin');
   const profile = data.profile && typeof data.profile === 'object' ? data.profile : {};
+  const findCharacterId = (item, idField, legacyField) => {
+    if (item?.[idField] != null && item[idField] !== '') return item[idField];
+    const legacy = String(item?.[legacyField] || '').trim().toLowerCase();
+    if (!legacy) return null;
+    const match = (data.characters || []).find(character => [character.name, [character.name, character.surname].filter(Boolean).join(' '), character.description].some(value => String(value || '').trim().toLowerCase() === legacy));
+    return match?.id ?? null;
+  };
+  const attributedIds = new Set([
+    ...(data.books || []).map(item => findCharacterId(item, 'authorCharacterId', 'author')),
+    ...(data.watchedVideos || []).map(item => findCharacterId(item, 'creatorCharacterId', 'creator')),
+    ...(data.listenedMusic || []).map(item => findCharacterId(item, 'artistCharacterId', 'artist')),
+    ...(data.quotes || []).map(item => findCharacterId(item, 'authorCharacterId', 'source')),
+  ].filter(id => id != null && id !== '').map(String));
   return {
     login: owner ? owner.login : '',
     name: String(profile.name || ''),
     bio: String(profile.bio || ''),
     photo: String(profile.photo || ''),
     photoPosition: profile.photoPosition || { x: 50, y: 50, zoom: 100 },
-    books: Array.isArray(data.books) ? data.books.map(book => ({ id: String(book?.id || ''), title: String(book?.title || ''), author: String(book?.author || '') })).filter(book => book.title.trim()) : [],
-    watchedVideos: Array.isArray(data.watchedVideos) ? data.watchedVideos.map(video => ({ id: String(video?.id || ''), title: String(video?.title || ''), creator: String(video?.creator || ''), url: String(video?.url || '') })).filter(video => video.title.trim()) : [],
-    listenedMusic: Array.isArray(data.listenedMusic) ? data.listenedMusic.map(track => ({ id: String(track?.id || ''), title: String(track?.title || ''), artist: String(track?.artist || ''), url: String(track?.url || '') })).filter(track => track.title.trim()) : [],
-    quotes: Array.isArray(data.quotes) ? data.quotes.map(quote => ({ id: String(quote?.id || ''), text: String(quote?.text || ''), source: String(quote?.source || '') })).filter(quote => quote.text.trim()) : [],
+    characters: (data.characters || []).filter(character => attributedIds.has(String(character.id))).map(character => ({ id: character.id, name: String(character.name || ''), surname: String(character.surname || ''), description: String(character.description || '') })),
+    books: Array.isArray(data.books) ? data.books.map(book => ({ id: String(book?.id || ''), title: String(book?.title || ''), authorCharacterId: findCharacterId(book, 'authorCharacterId', 'author'), bookmarkPage: book?.bookmarkPage || null })).filter(book => book.title.trim()) : [],
+    watchedVideos: Array.isArray(data.watchedVideos) ? data.watchedVideos.map(video => ({ id: String(video?.id || ''), title: String(video?.title || ''), creatorCharacterId: findCharacterId(video, 'creatorCharacterId', 'creator'), cover: String(video?.cover || ''), url: String(video?.url || '') })).filter(video => video.title.trim()) : [],
+    listenedMusic: Array.isArray(data.listenedMusic) ? data.listenedMusic.map(track => ({ id: String(track?.id || ''), title: String(track?.title || ''), artistCharacterId: findCharacterId(track, 'artistCharacterId', 'artist'), url: String(track?.url || '') })).filter(track => track.title.trim()) : [],
+    quotes: Array.isArray(data.quotes) ? data.quotes.map(quote => ({ id: String(quote?.id || ''), text: String(quote?.text || ''), authorCharacterId: findCharacterId(quote, 'authorCharacterId', 'source') })).filter(quote => quote.text.trim()) : [],
     journal: Array.isArray(data.journal) ? data.journal.map(entry => ({ id: String(entry?.id || ''), title: String(entry?.title || ''), text: String(entry?.text || ''), date: String(entry?.date || '') })).filter(entry => entry.title.trim() || entry.text.trim()) : [],
     notes: Array.isArray(data.notes) ? data.notes.map(entry => ({ id: String(entry?.id || ''), title: String(entry?.title || ''), text: String(entry?.text || ''), tag: String(entry?.tag || '') })).filter(entry => entry.title.trim() || entry.text.trim()) : [],
   };
