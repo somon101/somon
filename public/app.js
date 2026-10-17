@@ -2576,7 +2576,7 @@ function normalizeProfileCollection(type, entries) {
     ...(config.link ? { url: String(entry?.url || '').trim() } : {}),
     ...(config.body ? { [config.body]: String(entry?.[config.body] || '').trim() } : {}),
     ...(config.cover ? { cover: String(entry?.cover || '').trim() } : {}),
-    ...(config.bookmarkPage ? { bookmarkPage: entry?.bookmarkPage ? String(entry.bookmarkPage) : '' } : {}),
+    ...(config.bookmarkPage ? { bookmarkPages: (Array.isArray(entry?.bookmarkPages) ? entry.bookmarkPages : entry?.bookmarkPage ? [entry.bookmarkPage] : []).map(page => String(page).trim()).filter(page => page !== '') } : {}),
   })).filter(entry => entry[config.primary] || (config.body && entry[config.body]));
 }
 function safeExternalUrl(raw) {
@@ -2608,7 +2608,8 @@ function renderProfileCollectionDetail(type, entries, isAdmin = false, isPublic 
     const primary = entry[config.primary] || (config.body ? config.emptyTitle : '');
     const meta = config.characterField ? profileCharacterLabel(entry[config.characterField]) : entry[config.meta];
     const url = config.link ? safeExternalUrl(entry.url) : '';
-    return `<div class="profile-book-entry ${type === 'quotes' ? 'profile-quote-entry' : ''}">${config.cover && entry.cover ? `<img class="profile-video-cover" src="${escapeHtml(entry.cover)}" alt="Обложка: ${escapeHtml(primary)}" loading="lazy">` : `<span class="profile-book-icon profile-icon-${type}">${profileCollectionIcon(type)}</span>`}<span class="profile-book-copy">${type === 'quotes' ? `<blockquote>${escapeHtml(primary)}</blockquote>` : `<strong>${escapeHtml(primary)}</strong>`}${meta ? `<small>${config.date ? escapeHtml(formatDate(meta)) : escapeHtml(meta)}</small>` : ''}${config.bookmarkPage && entry.bookmarkPage ? `<small>Закладка · стр. ${escapeHtml(entry.bookmarkPage)}</small>` : ''}${config.body && entry[config.body] ? `<p class="profile-collection-body">${escapeHtml(entry[config.body])}</p>` : ''}${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Открыть ↗</a>` : ''}</span><span class="profile-book-number">${String(index + 1).padStart(2,'0')}</span>${isAdmin ? `<span class="profile-book-actions"><button type="button" onclick="openProfileCollectionModal('${type}','${escapeHtml(entry.id)}')">Изменить</button><button type="button" onclick="deleteProfileCollectionEntry('${type}','${escapeHtml(entry.id)}')">Удалить</button></span>` : ''}</div>`;
+    const bookmarkPages = config.bookmarkPage ? (entry.bookmarkPages || []) : [];
+    return `<div class="profile-book-entry ${type === 'quotes' ? 'profile-quote-entry' : ''}">${config.cover && entry.cover ? `<img class="profile-video-cover" src="${escapeHtml(entry.cover)}" alt="Обложка: ${escapeHtml(primary)}" loading="lazy">` : `<span class="profile-book-icon profile-icon-${type}">${profileCollectionIcon(type)}</span>`}<span class="profile-book-copy">${type === 'quotes' ? `<blockquote>${escapeHtml(primary)}</blockquote>` : `<strong>${escapeHtml(primary)}</strong>`}${meta ? `<small>${config.date ? escapeHtml(formatDate(meta)) : escapeHtml(meta)}</small>` : ''}${bookmarkPages.length ? `<small>Закладки · стр. ${bookmarkPages.map(escapeHtml).join(', ')}</small>` : ''}${config.body && entry[config.body] ? `<p class="profile-collection-body">${escapeHtml(entry[config.body])}</p>` : ''}${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Открыть ↗</a>` : ''}</span><span class="profile-book-number">${String(index + 1).padStart(2,'0')}</span>${isAdmin ? `<span class="profile-book-actions"><button type="button" onclick="openProfileCollectionModal('${type}','${escapeHtml(entry.id)}')">Изменить</button><button type="button" onclick="deleteProfileCollectionEntry('${type}','${escapeHtml(entry.id)}')">Удалить</button></span>` : ''}</div>`;
   }).join('')}</div>` : `<div class="profile-books-empty">Пока нет записей.${isAdmin ? ' Нажмите «Добавить», чтобы внести первую.' : ''}</div>`}</section></div>`;
 }
 function profileCharacterLabel(id) {
@@ -2696,7 +2697,7 @@ function openProfileCollectionModal(type, entryId = '') {
     : config.date
     ? `<input id="collection-meta" type="date" value="${escapeHtml(entry?.[config.meta] || new Date().toISOString().slice(0,10))}">`
     : `<input id="collection-meta" value="${escapeHtml(entry?.[config.meta] || '')}" placeholder="Необязательно">`;
-  const bookmarkField = config.bookmarkPage ? `<div class="form-group"><label for="collection-bookmark">Закладка · номер страницы</label><input id="collection-bookmark" type="number" min="1" step="1" value="${escapeHtml(entry?.bookmarkPage || '')}" placeholder="Например, 125"></div>` : '';
+  const bookmarkField = config.bookmarkPage ? `<div class="form-group"><label>Закладки · страницы</label><div class="collection-bookmark-list" id="collection-bookmarks">${(entry?.bookmarkPages?.length ? entry.bookmarkPages : ['']).map(page => `<div class="collection-bookmark-row"><input class="collection-bookmark-page" type="number" min="1" step="1" value="${escapeHtml(page)}" placeholder="Например, 125" aria-label="Номер страницы закладки"><button class="collection-bookmark-remove" type="button" aria-label="Удалить закладку" onclick="removeCollectionBookmark(this)">×</button></div>`).join('')}</div><button class="collection-add-bookmark" type="button" onclick="addCollectionBookmark()">＋ Добавить закладку</button></div>` : '';
   const coverField = config.cover ? `<div class="form-group"><label>Обложка видео · необязательно</label><div class="collection-cover-control"><img id="collection-cover-preview" src="${escapeHtml(entry?.cover || '')}" alt="Предпросмотр обложки" ${entry?.cover ? '' : 'hidden'}><input id="collection-cover" type="file" accept="image/*" onchange="previewCollectionCover(event)"><button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('collection-cover').click()">${entry?.cover ? 'Изменить обложку' : 'Выбрать обложку'}</button>${entry?.cover ? '<button class="btn btn-ghost btn-sm" id="collection-cover-remove" type="button" onclick="removeCollectionCover()">Убрать</button>' : ''}<small class="form-hint">Загрузите изображение с устройства.</small></div></div>` : '';
   profileCollectionCoverRemoved = false;
   if (profileCollectionCoverObjectUrl) URL.revokeObjectURL(profileCollectionCoverObjectUrl);
@@ -2704,6 +2705,24 @@ function openProfileCollectionModal(type, entryId = '') {
   const root = document.getElementById('modal-root');
   root.innerHTML = `<div class="modal-backdrop" onclick="closeModal(event)"><div class="modal-form profile-book-modal" role="dialog" aria-modal="true" aria-labelledby="profile-book-title" onclick="event.stopPropagation()"><h2 id="profile-book-title">${escapeHtml(title)} · ${escapeHtml(config.title.toLowerCase())}</h2>${config.optionalPrimary ? '' : `<div class="form-group"><label for="collection-primary">${escapeHtml(config.primaryLabel)}</label>${primaryField}</div>`}${config.optionalPrimary ? `<div class="form-group"><label for="collection-primary">${escapeHtml(config.primaryLabel)} · необязательно</label>${primaryField}</div>` : ''}<div class="form-group"><label for="collection-meta">${escapeHtml(config.metaLabel)}</label>${metaField}</div>${bookmarkField}${coverField}${config.body ? `<div class="form-group"><label for="collection-body">${escapeHtml(config.bodyLabel)}</label><textarea id="collection-body" rows="5" placeholder="${escapeHtml(config.bodyPlaceholder || 'Напишите текст…')}">${escapeHtml(entry?.[config.body] || '')}</textarea></div>` : ''}${config.link ? `<div class="form-group"><label for="collection-url">${escapeHtml(config.linkLabel)}</label><input id="collection-url" type="url" value="${escapeHtml(entry?.url || '')}" placeholder="https://"></div>` : ''}<div class="modal-form-actions"><button class="btn btn-ghost" type="button" onclick="closeModal()">Отмена</button><button class="btn btn-primary" id="collection-save" type="button" onclick="saveProfileCollectionEntry('${type}','${escapeHtml(entry?.id || '')}')">Сохранить</button></div></div></div>`;
   document.body.style.overflow = 'hidden';
+}
+function addCollectionBookmark(value = '') {
+  const list = document.getElementById('collection-bookmarks');
+  if (!list) return;
+  const row = document.createElement('div');
+  row.className = 'collection-bookmark-row';
+  row.innerHTML = `<input class="collection-bookmark-page" type="number" min="1" step="1" placeholder="Например, 125" aria-label="Номер страницы закладки"><button class="collection-bookmark-remove" type="button" aria-label="Удалить закладку" onclick="removeCollectionBookmark(this)">×</button>`;
+  const input = row.querySelector('input');
+  input.value = String(value);
+  list.append(row);
+  input.focus();
+}
+function removeCollectionBookmark(button) {
+  const list = document.getElementById('collection-bookmarks');
+  const row = button?.closest('.collection-bookmark-row');
+  if (!list || !row) return;
+  if (list.children.length === 1) row.querySelector('input').value = '';
+  else row.remove();
 }
 function previewCollectionCover(event) {
   const file = event.target.files?.[0];
@@ -2732,12 +2751,12 @@ async function saveProfileCollectionEntry(type, entryId = '') {
   if (!config) return;
   const primary = document.getElementById('collection-primary')?.value.trim() || '';
   const meta = document.getElementById('collection-meta')?.value.trim() || '';
-  const bookmarkPage = config.bookmarkPage ? document.getElementById('collection-bookmark')?.value.trim() || '' : '';
+  const bookmarkPages = config.bookmarkPage ? [...document.querySelectorAll('.collection-bookmark-page')].map(input => input.value.trim()).filter(Boolean) : [];
   const body = config.body ? document.getElementById('collection-body')?.value.trim() || '' : '';
   const url = config.link ? document.getElementById('collection-url')?.value.trim() || '' : '';
   if (!primary && !config.optionalPrimary) { alert(`Заполните поле «${config.primaryLabel}»`); return; }
   if (config.bodyRequired && !body) { alert('Введите текст заметки'); return; }
-  if (bookmarkPage && (!Number.isInteger(Number(bookmarkPage)) || Number(bookmarkPage) < 1)) { alert('Укажите номер страницы закладки'); return; }
+  if (bookmarkPages.some(page => !Number.isInteger(Number(page)) || Number(page) < 1)) { alert('Укажите корректный номер страницы для каждой закладки'); return; }
   if (url && !safeExternalUrl(url)) { alert('Укажите корректную ссылку, начинающуюся с http:// или https://'); return; }
   const entries = normalizeProfileCollection(type, state[type]);
   const id = entryId || (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${type}-${Date.now()}`);
@@ -2750,7 +2769,7 @@ async function saveProfileCollectionEntry(type, entryId = '') {
     if (!uploaded?.url) { if (saveButton) { saveButton.disabled = false; saveButton.textContent = 'Сохранить'; } alert('Не удалось загрузить обложку. Попробуйте ещё раз.'); return; }
     cover = uploaded.url;
   } else if (profileCollectionCoverRemoved) cover = '';
-  const next = { id, [config.primary]: primary, ...(config.characterField ? { [config.characterField]: meta } : { [config.meta]: meta }), ...(config.link ? { url } : {}), ...(config.body ? { [config.body]: body } : {}), ...(config.bookmarkPage ? { bookmarkPage: bookmarkPage ? Number(bookmarkPage) : null } : {}), ...(config.cover ? { cover } : {}) };
+  const next = { id, [config.primary]: primary, ...(config.characterField ? { [config.characterField]: meta } : { [config.meta]: meta }), ...(config.link ? { url } : {}), ...(config.body ? { [config.body]: body } : {}), ...(config.bookmarkPage ? { bookmarkPages: [...new Set(bookmarkPages.map(Number))] } : {}), ...(config.cover ? { cover } : {}) };
   const index = entries.findIndex(entry => entry.id === id);
   if (index >= 0) entries[index] = next; else entries.push(next);
   state[type] = entries;
