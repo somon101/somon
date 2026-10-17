@@ -1,0 +1,452 @@
+'use strict';
+
+const path = require('node:path');
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+const express = require('express');
+const multer = require('multer');
+const { verifyPassword, parseCookies } = require('./auth');
+const dbm = require('./db');
+
+const PORT = Number(process.env.PORT) || 3000;
+const ROOT = __dirname;
+const PUBLIC_DIR = path.join(ROOT, 'public');
+const UPLOADS_DIR = process.env.UPLOADS_DIR ? path.resolve(process.env.UPLOADS_DIR) : path.join(ROOT, 'uploads');
+const COOKIE_SECURE = process.env.COOKIE_SECURE === '1';
+
+fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+dbm.seed();
+
+const app = express();
+app.disable('x-powered-by');
+if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
+app.use(express.json({ limit: '10mb' }));
+
+// Базовые security-заголовки.
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  next();
+});
+
+// Подтягиваем пользователя по сессии (cookie "sid").
+app.use((req, res, next) => {
+  const token = parseCookies(req).sid;
+  req.user = token ? dbm.getSessionUser(token) : null;
+  next();
+});
+
+app.use(express.static(PUBLIC_DIR));
+app.use('/uploads', express.static(path.join(UPLOADS_DIR, 'public'), {
+  setHeaders(res) {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  },
+}));
+
+/* ---------- helpers ---------- */
+function requireAuth(req, res, next) {
+  if (!req.user) return res.status(401).json({ ok: false, error: 'Требуется вход' });
+  next();
+}
+function requireAdmin(req, res, next) {
+  if (!req.user) return res.status(401).json({ ok: false, error: 'Требуется вход' });
+  if (req.user.role !== 'admin') return res.status(403).json({ ok: false, error: 'Доступно только администратору' });
+  next();
+}
+
+function sanitizeFilename(name) {
+  const original = typeof name === 'string' && name.length ? name : 'file';
+  const ext = path.extname(original);
+  const base = path.basename(original, ext)
+    .replace(/[\\/:*?"<>|#%&{}$!'@+`=^~]/g, '_')
+    .replace(/\s+/g, '_')
+    .slice(0, 80) || 'file';
+  return `${base}${ext}`;
+}
+
+function humanSize(bytes) {
+  if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+  if (bytes >= 1024) return (bytes / 1024).toFixed(0) + ' KB';
+  return bytes + ' B';
+}
+
+/* ---------- uploads (multer) ---------- */
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const scope = req.query.scope === 'public' ? 'public' : 'private';
+    const dir = path.join(UPLOADS_DIR, scope);
+    fs.mkdirSync(dir, { recursive: true });
+    cb(null, dir);
+  },
+  filename: (req, file, cb) => {
+    const unique = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    cb(null, `${unique}-${sanitizeFilename(file.originalname)}`);
+  },
+});
+const upload = multer({
+  storage,
+  limits: { fileSize: 25 * 1024 * 1024 },
+  fileFilter(req, file, cb) {
+    const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (req.query.scope === 'public' && !imageTypes.includes(file.mimetype)) {
+      return cb(new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname));
+    }
+    cb(null, true);
+  },
+});
+
+const SHARE_UPLOAD_DIR = path.join(UPLOADS_DIR, 'share');
+fs.mkdirSync(SHARE_UPLOAD_DIR, { recursive: true });
+const shareUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, SHARE_UPLOAD_DIR),
+    filename: (_req, file, cb) => {
+      const unique = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
+      cb(null, `${unique}-${sanitizeFilename(file.originalname)}`);
+    },
+  }),
+  limits: { fileSize: 25 * 1024 * 1024, fieldSize: 10 * 1024 * 1024 },
+});
+
+const SESSION_COOKIE_MAX_AGE = Math.floor(dbm.SESSION_TTL_MS / 1000);
+
+function sessionCookie(token, maxAge) {
+  const secure = COOKIE_SECURE ? '; Secure' : '';
+  return `sid=${token}; HttpOnly; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+}
+
+/* ---------- rate limiter (для входа и настройки) ---------- */
+const attempts = new Map();
+function rateLimit(max, windowMs) {
+  return (req, res, next) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const rec = attempts.get(ip);
+    if (rec && now - rec.start < windowMs) {
+      if (rec.count >= max) {
+        return res.status(429).json({ ok: false, error: 'Слишком много попыток. Попробуйте позже.' });
+      }
+      rec.count++;
+    } else {
+      attempts.set(ip, { start: now, count: 1 });
+    }
+    next();
+  };
+}
+setInterval(() => {
+  const cutoff = Date.now() - 15 * 60 * 1000;
+  for (const [ip, rec] of attempts) if (rec.start < cutoff) attempts.delete(ip);
+}, 5 * 60 * 1000).unref();
+
+/* ---------- bootstrap: данные под текущую роль ---------- */
+app.get('/api/bootstrap', (req, res) => {
+  const data = dbm.getData();
+  const payload = {
+    me: req.user ? { login: req.user.login, role: req.user.role } : null,
+    needsSetup: dbm.countUsers() === 0,
+    publicAuthor: getPublicAuthorPayload(data),
+  };
+
+  if (!req.user) {
+    payload.posts = (data.posts || []).filter(p => p.visible);
+    return res.json(payload);
+  }
+
+  payload.characters = data.characters || [];
+  payload.nationalities = data.nationalities || [];
+  payload.compliments = data.compliments || [];
+  payload.advice = data.advice || [];
+  payload.profile = data.profile || { name: '', bio: '' };
+
+  if (req.user.role === 'admin') {
+    payload.tasks = data.tasks || [];
+    payload.posts = data.posts || [];
+    payload.users = dbm.listUsers().map(u => ({
+      id: u.id,
+      login: u.login,
+      status: u.role === 'admin' ? 'Админ' : 'Пользователь',
+    }));
+  } else {
+    payload.posts = (data.posts || []).filter(p => p.visible);
+  }
+  res.json(payload);
+});
+
+/* ---------- auth ---------- */
+app.post('/api/setup', rateLimit(10, 15 * 60 * 1000), (req, res) => {
+  if (dbm.countUsers() > 0) return res.status(403).json({ ok: false, error: 'Уже настроено' });
+  const { login, password } = req.body || {};
+  const l = String(login || '').trim();
+  if (!l || !password || String(password).length < 6) {
+    return res.status(400).json({ ok: false, error: 'Нужен логин и пароль (минимум 6 символов)' });
+  }
+  const id = dbm.createUser(l, password, 'admin');
+  const { token } = dbm.createSession(id);
+  res.setHeader('Set-Cookie', sessionCookie(token, SESSION_COOKIE_MAX_AGE));
+  res.json({ ok: true, role: 'admin', login: l });
+});
+
+app.post('/api/login', rateLimit(10, 15 * 60 * 1000), (req, res) => {
+  const { login, password } = req.body || {};
+  if (!login || !password) return res.status(400).json({ ok: false, error: 'Введите логин и пароль' });
+  const user = dbm.getUserByLogin(login);
+  if (!user || !verifyPassword(password, user.password_hash)) {
+    return res.status(401).json({ ok: false, error: 'Неверный логин или пароль' });
+  }
+  const { token } = dbm.createSession(user.id);
+  res.setHeader('Set-Cookie', sessionCookie(token, SESSION_COOKIE_MAX_AGE));
+  res.json({ ok: true, role: user.role, login: user.login });
+});
+
+app.post('/api/logout', (req, res) => {
+  const token = parseCookies(req).sid;
+  dbm.deleteSession(token);
+  res.setHeader('Set-Cookie', sessionCookie('', 0));
+  res.json({ ok: true });
+});
+
+// Смена собственного пароля (нужно ввести текущий).
+app.post('/api/me/password', requireAuth, (req, res) => {
+  const { current, next } = req.body || {};
+  if (!current || !next || String(next).length < 6) {
+    return res.status(400).json({ ok: false, error: 'Укажите текущий пароль и новый (минимум 6 символов)' });
+  }
+  const user = dbm.getUserByLogin(req.user.login);
+  if (!user || !verifyPassword(current, user.password_hash)) {
+    return res.status(401).json({ ok: false, error: 'Неверный текущий пароль' });
+  }
+  dbm.updateUser(user.id, { password: String(next) });
+  res.json({ ok: true });
+});
+
+/* ---------- owner data ---------- */
+app.put('/api/state', requireAuth, (req, res) => {
+  const data = dbm.getData();
+  const allowed = req.user.role === 'admin'
+    ? ['tasks', 'characters', 'nationalities', 'compliments', 'advice', 'posts', 'profile']
+    : ['characters', 'nationalities', 'compliments', 'advice'];
+  const body = req.body || {};
+  for (const key of allowed) {
+    const val = body[key];
+    if (key === 'profile') {
+      if (val && typeof val === 'object' && !Array.isArray(val)) data.profile = val;
+    } else if (Array.isArray(val)) {
+      data[key] = val;
+    }
+  }
+  dbm.setData(data);
+  res.json({ ok: true });
+});
+
+/* ---------- uploads ---------- */
+app.post('/api/upload', requireAuth, upload.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ ok: false, error: 'Файл не получен' });
+  const scope = req.query.scope === 'public' ? 'public' : 'private';
+  const url = scope === 'public' ? '/uploads/' + req.file.filename : '/api/files/' + req.file.filename;
+  res.json({
+    ok: true,
+    name: req.file.filename,
+    originalName: req.file.originalname,
+    size: humanSize(req.file.size),
+    url,
+  });
+});
+
+// Защищённая отдача приватных вложений (только авторизованным).
+app.get('/api/files/:name', requireAuth, (req, res) => {
+  const name = path.basename(req.params.name);
+  const fp = path.join(UPLOADS_DIR, 'private', name);
+  if (!fs.existsSync(fp)) return res.status(404).send('Not found');
+  res.sendFile(fp);
+});
+
+/* ---------- users CRUD ---------- */
+app.post('/api/users', requireAdmin, (req, res) => {
+  const { login, password, role } = req.body || {};
+  if (!login || !String(login).trim()) return res.status(400).json({ ok: false, error: 'Логин обязателен' });
+  if (!password) return res.status(400).json({ ok: false, error: 'Пароль обязателен' });
+  if (dbm.getUserByLogin(login)) return res.status(409).json({ ok: false, error: 'Такой логин уже существует' });
+  const userRole = role === 'admin' ? 'admin' : 'user';
+  const id = dbm.createUser(login, password, userRole);
+  res.json({ ok: true, user: { id, login: String(login).trim(), status: userRole === 'admin' ? 'Админ' : 'Пользователь' } });
+});
+
+app.put('/api/users/:id', requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const user = dbm.getUserById(id);
+  if (!user) return res.status(404).json({ ok: false, error: 'Пользователь не найден' });
+  const { login, password, role } = req.body || {};
+  const fields = {};
+  if (login !== undefined && String(login).trim()) {
+    const newLogin = String(login).trim();
+    const dup = dbm.getUserByLogin(newLogin);
+    if (dup && dup.id !== id) return res.status(409).json({ ok: false, error: 'Такой логин уже существует' });
+    fields.login = newLogin;
+  }
+  if (password) fields.password = String(password);
+  if (role === 'admin' || role === 'user') {
+    if (role === 'user' && id === req.user.id) return res.status(400).json({ ok: false, error: 'Нельзя понизить собственную роль' });
+    fields.role = role;
+  }
+  if (Object.keys(fields).length) dbm.updateUser(id, fields);
+  res.json({ ok: true });
+});
+
+app.delete('/api/users/:id', requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  if (id === req.user.id) return res.status(400).json({ ok: false, error: 'Нельзя удалить самого себя' });
+  const user = dbm.getUserById(id);
+  if (!user) return res.status(404).json({ ok: false, error: 'Пользователь не найден' });
+  if (user.role === 'admin') return res.status(400).json({ ok: false, error: 'Нельзя удалить администратора' });
+  dbm.deleteUser(id);
+  res.json({ ok: true });
+});
+
+/* ---------- public material exchange ---------- */
+function getPublicAuthorPayload(data = dbm.getData()) {
+  const owner = dbm.listUsers().find(user => user.role === 'admin');
+  const profile = data.profile && typeof data.profile === 'object' ? data.profile : {};
+  return {
+    login: owner ? owner.login : '',
+    name: String(profile.name || ''),
+    bio: String(profile.bio || ''),
+    photo: String(profile.photo || ''),
+    photoPosition: profile.photoPosition || { x: 50, y: 50, zoom: 100 },
+  };
+}
+function shareItemPayload(item, isAdmin = false) {
+  return {
+    id: item.id, title: item.title, text: item.text,
+    author: getPublicAuthorPayload(),
+    links: item.links.map(link => ({ url: link.url })),
+    files: item.files.map(file => ({
+      ...(isAdmin ? { token: file.name } : {}),
+      name: file.originalName || file.name,
+      size: file.size || '',
+      url: `/api/share-files/${encodeURIComponent(file.name)}`,
+    })),
+    access: isAdmin ? item.access : undefined,
+    token: isAdmin ? item.token : undefined,
+    createdAt: item.createdAt, expiresAt: item.expiresAt,
+  };
+}
+
+app.get('/api/share-items', (req, res) => {
+  const isAdmin = req.user && req.user.role === 'admin';
+  const now = Date.now();
+  const items = dbm.listShareItems(Boolean(isAdmin)).filter(item => isAdmin || (item.access === 'public' && (!item.expiresAt || new Date(item.expiresAt).getTime() > now)));
+  res.json({ ok: true, items: items.map(item => shareItemPayload(item, Boolean(isAdmin))) });
+});
+
+function parseShareLinks(raw) {
+  let links;
+  try { links = JSON.parse(raw || '[]'); } catch { throw new Error('Некорректный список ссылок'); }
+  if (!Array.isArray(links)) throw new Error('Некорректный список ссылок');
+  return links.map(link => String(link && link.url || '').trim()).filter(Boolean).map(value => {
+    const parsed = new URL(value);
+    if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Ссылки должны начинаться с http:// или https://');
+    return { url: parsed.href };
+  });
+}
+function parseShareExpiry(raw) {
+  if (!raw) return null;
+  const parsed = new Date(raw);
+  if (!Number.isFinite(parsed.getTime()) || parsed.getTime() <= Date.now()) throw new Error('Укажите будущий срок действия');
+  return parsed.toISOString();
+}
+function removeShareUploads(files) {
+  for (const file of files || []) if (file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path);
+}
+function adminSharePayload(item) { return shareItemPayload(item, true); }
+
+app.post('/api/share-items', requireAdmin, shareUpload.array('files'), (req, res) => {
+  const uploaded = req.files || [];
+  try {
+    const links = parseShareLinks(req.body.links);
+    const files = uploaded.map(file => ({ name: file.filename, originalName: sanitizeFilename(file.originalname), size: humanSize(file.size) }));
+    const text = String(req.body.text || '').trim();
+    if (!text && !links.length && !files.length) throw new Error('Добавьте текст, ссылку или файл');
+    const expiresAt = parseShareExpiry(req.body.expiresAt);
+    const id = dbm.createShareItem({ title: String(req.body.title || '').trim().slice(0, 120), text, links, files, access: req.body.access, expiresAt });
+    return res.json({ ok: true, item: adminSharePayload(dbm.getShareItem(id)) });
+  } catch (error) {
+    removeShareUploads(uploaded);
+    return res.status(400).json({ ok: false, error: error.message || 'Не удалось опубликовать материал' });
+  }
+});
+
+app.put('/api/share-items/:id', requireAdmin, shareUpload.array('files'), (req, res) => {
+  const item = dbm.getShareItem(req.params.id);
+  const uploaded = req.files || [];
+  if (!item) { removeShareUploads(uploaded); return res.status(404).json({ ok: false, error: 'Публикация не найдена' }); }
+  try {
+    const links = parseShareLinks(req.body.links);
+    let retainedTokens;
+    try { retainedTokens = JSON.parse(req.body.existingFiles || '[]'); } catch { throw new Error('Некорректный список файлов'); }
+    if (!Array.isArray(retainedTokens)) throw new Error('Некорректный список файлов');
+    const knownTokens = new Set(item.files.map(file => file.name));
+    if (retainedTokens.some(token => !knownTokens.has(token))) throw new Error('Некорректное вложение');
+    const retainedFiles = item.files.filter(file => retainedTokens.includes(file.name));
+    const addedFiles = uploaded.map(file => ({ name: file.filename, originalName: sanitizeFilename(file.originalname), size: humanSize(file.size) }));
+    const files = [...retainedFiles, ...addedFiles];
+    const text = String(req.body.text || '').trim();
+    if (!text && !links.length && !files.length) throw new Error('Добавьте текст, ссылку или файл');
+    const expiresAt = parseShareExpiry(req.body.expiresAt);
+    dbm.updateShareItem(item.id, { title: String(req.body.title || '').trim().slice(0, 120), text, links, files, access: req.body.access, expiresAt });
+    const retained = new Set(files.map(file => file.name));
+    for (const oldFile of item.files) {
+      if (!retained.has(oldFile.name)) {
+        const fp = path.join(SHARE_UPLOAD_DIR, path.basename(oldFile.name));
+        if (fs.existsSync(fp)) fs.unlinkSync(fp);
+      }
+    }
+    return res.json({ ok: true, item: adminSharePayload(dbm.getShareItem(item.id)) });
+  } catch (error) {
+    removeShareUploads(uploaded);
+    return res.status(400).json({ ok: false, error: error.message || 'Не удалось сохранить изменения' });
+  }
+});
+
+app.get('/api/share-items/by-token/:token', (req, res) => {
+  const item = dbm.getShareItemByToken(req.params.token);
+  if (!item) return res.status(404).json({ ok: false, error: 'Публикация не найдена или срок её действия истёк' });
+  res.json({ ok: true, item: shareItemPayload(item) });
+});
+
+app.get('/api/share-files/:name', (req, res) => {
+  const name = path.basename(req.params.name);
+  const item = dbm.findActiveShareFile(name);
+  if (!item) return res.status(404).send('Материал не найден или срок его действия истёк');
+  const fp = path.join(SHARE_UPLOAD_DIR, name);
+  if (!fs.existsSync(fp)) return res.status(404).send('Файл не найден');
+  const file = item.files.find(entry => entry.name === name);
+  res.download(fp, (file && file.originalName) || name);
+});
+
+app.delete('/api/share-items/:id', requireAdmin, (req, res) => {
+  const item = dbm.getShareItem(req.params.id);
+  if (!item) return res.status(404).json({ ok: false, error: 'Публикация не найдена' });
+  dbm.deleteShareItem(item.id);
+  for (const file of item.files) {
+    const fp = path.join(SHARE_UPLOAD_DIR, path.basename(file.name));
+    if (fs.existsSync(fp)) fs.unlinkSync(fp);
+  }
+  res.json({ ok: true });
+});
+
+/* ---------- error handler ---------- */
+app.use((err, req, res, next) => {
+  if (err instanceof multer.MulterError) {
+    const msg = err.code === 'LIMIT_FILE_SIZE' ? 'Файл слишком большой (максимум 25 МБ)' : 'Ошибка загрузки файла';
+    return res.status(400).json({ ok: false, error: msg });
+  }
+  console.error(err);
+  res.status(500).json({ ok: false, error: 'Внутренняя ошибка сервера' });
+});
+
+app.listen(PORT, () => {
+  console.log(`Портфолио запущено: http://localhost:${PORT}`);
+  if (dbm.countUsers() === 0) console.log('Первый запуск: откройте сайт и создайте администратора.');
+});

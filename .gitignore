@@ -1,0 +1,10 @@
+node_modules/
+data/
+uploads/
+*.log
+.DS_Store
+desktop.ini
+.env
+.env.*
+!.env.example
+cloudflared.exe
