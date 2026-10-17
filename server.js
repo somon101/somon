@@ -315,6 +315,7 @@ function getPublicAuthorPayload(data = dbm.getData()) {
     bio: String(profile.bio || ''),
     photo: String(profile.photo || ''),
     photoPosition: profile.photoPosition || { x: 50, y: 50, zoom: 100 },
+    books: Array.isArray(profile.books) ? profile.books.map(book => ({ title: String(book?.title || ''), author: String(book?.author || '') })).filter(book => book.title.trim()) : [],
   };
 }
 function shareItemPayload(item, isAdmin = false, visitorHash = '') {

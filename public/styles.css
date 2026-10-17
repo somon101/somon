@@ -1403,13 +1403,31 @@ input[type="date"] { color-scheme: light; }
 .profile-overview-main { min-width: 0; display: grid; gap: 16px; }
 .profile-overview-side { min-width: 0; }
 .profile-summary-card { max-width: none; display: grid; grid-template-columns: 88px minmax(0,1fr); align-items: center; column-gap: 18px; padding: 22px; }
-.profile-summary-card .profile-avatar { grid-row: span 2; margin: 0; }
+.profile-summary-card .profile-avatar { grid-row: 1; margin: 0; }
 .profile-summary-card .profile-name { margin: 0 0 5px; }
-.profile-summary-bio { grid-column: 2; margin-top: -20px; color: var(--text-2); font-size: 13px; line-height: 1.6; }
+.profile-identity { grid-column: 2; grid-row: 1; min-width: 0; }
+.profile-role-label { margin-bottom: 4px; color: var(--text-3); font-size: 10px; font-weight: 650; }
+.profile-summary-card .profile-role { padding: 4px 10px; font-size: 10px; letter-spacing: .01em; text-transform: none; }
+.profile-summary-bio { grid-column: 1 / -1; margin: 15px 0 0; padding-top: 13px; border-top: 1px solid var(--border); color: var(--text-2); font-size: 13px; line-height: 1.6; }
+.profile-summary-bio > span { display: block; margin-bottom: 4px; color: var(--text-3); font-size: 10px; font-weight: 700; }
+.profile-summary-bio > p { margin: 0; }
 .profile-overview-stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
 .profile-overview-stats .dashboard-stat { min-height: 104px; }
 .profile-settings-panel { padding: 8px 18px 14px; }
 .profile-settings-panel .dashboard-settings-title { border-top: 0; padding-top: 8px; }
+.profile-books-list { display: grid; }
+.profile-book-entry { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 11px 2px; border-top: 1px solid var(--border); }
+.profile-book-icon { width: 34px; height: 34px; flex: 0 0 34px; display: grid; place-items: center; border-radius: 10px; color: var(--accent); background: var(--accent-soft); font-size: 17px; }
+.profile-book-copy { min-width: 0; flex: 1; display: grid; gap: 3px; }
+.profile-book-copy strong { overflow: hidden; color: var(--text); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.profile-book-copy small { color: var(--text-3); font-size: 10px; }
+.profile-book-number { color: var(--text-3); font-size: 10px; font-variant-numeric: tabular-nums; }
+.profile-books-empty { padding: 12px 0 3px; color: var(--text-3); font-size: 12px; line-height: 1.5; }
+.author-books-panel { margin-top: 14px; }
+.profile-books-editor #pf-books-list { display: grid; gap: 7px; margin-bottom: 9px; }
+.profile-book-edit-row { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr) 34px; gap: 6px; align-items: center; }
+.profile-book-edit-row input { min-width: 0; width: 100%; padding: 8px 9px; border: 1px solid var(--border); border-radius: 9px; font: inherit; font-size: 11px; }
+.profile-book-edit-row button { width: 32px; height: 32px; border: 0; border-radius: 9px; color: var(--red); background: var(--red-soft); font-size: 18px; cursor: pointer; }
 @media (max-width: 1050px) {
   .dashboard-layout { grid-template-columns: minmax(0, 1fr) 270px; gap: 14px; }
   .dashboard-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1420,7 +1438,7 @@ input[type="date"] { color-scheme: light; }
   .profile-overview-side { order: 3; }
   .profile-summary-card { grid-template-columns: 72px minmax(0,1fr); padding: 18px; }
   .profile-summary-card .profile-avatar { width: 72px; height: 72px; }
-  .profile-summary-bio { grid-column: 1 / -1; margin: 6px 0 0; }
+  .profile-summary-bio { grid-column: 1 / -1; margin: 13px 0 0; }
   .profile-overview-stats { gap: 9px; }
   .profile-overview-stats .dashboard-stat { padding: 12px; }
   .dashboard-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
