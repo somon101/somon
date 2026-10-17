@@ -580,7 +580,7 @@ button { font-family: inherit; cursor: pointer; }
 .advice-status.rejected { background: var(--surface-3); color: var(--text-3); }
 
 /* ============ TASKS ============ */
-.dashboard-task-panel { width: min(100%, 390px); padding: 18px; margin: 0; border-radius: 20px; }
+.dashboard-task-panel { width: min(100%, 340px); padding: 16px; margin: 0; border-radius: 18px; }
 .dashboard-task-panel-head { display: grid; gap: 14px; }
 .dashboard-task-heading .page-title { font-size: 21px; letter-spacing: -.035em; }
 .dashboard-task-heading .page-sub { margin-top: 5px; }
@@ -593,8 +593,8 @@ button { font-family: inherit; cursor: pointer; }
 .dashboard-task-panel .chip { padding: 7px 10px; font-size: 11px; }
 .dashboard-task-panel .chip.active { color: #633cda; border-color: #d9ccff; background: #f1ebff; box-shadow: 0 2px 8px rgba(112,77,222,.09); }
 .dashboard-task-panel .chip.active b { color: #633cda; }
-.dashboard-task-list { gap: 8px; }
-.dashboard-task-list .task { padding: 12px; gap: 10px; border-radius: 13px; }
+.dashboard-task-list { max-height: 300px; overflow-y: auto; gap: 7px; scrollbar-width: thin; }
+.dashboard-task-list .task { padding: 10px; gap: 9px; border-radius: 12px; }
 .dashboard-task-list .task-title { margin-bottom: 5px; font-size: 12px; }
 .dashboard-task-list .task-meta { gap: 5px; }
 .dashboard-task-list .tag { font-size: 9px; padding: 3px 7px; }
@@ -1447,6 +1447,22 @@ input[type="date"] { color-scheme: light; }
 .profile-book-copy a:hover { text-decoration: underline; }
 .profile-collections-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .profile-collections-grid .profile-books-panel { min-width: 0; margin: 0; padding: 13px 16px; border-radius: 16px; }
+.profile-collection-tile { min-width: 0; min-height: 90px; display: flex; align-items: center; gap: 12px; padding: 15px; color: var(--text); text-align: left; cursor: pointer; transition: transform var(--t-fast), border-color var(--t-fast), box-shadow var(--t-fast); }
+.profile-collections-grid .profile-collection-tile { margin: 0; }
+.profile-collection-tile:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--collection-color, var(--accent)) 30%, var(--border)); box-shadow: 0 8px 22px rgba(31,35,52,.07); }
+.profile-collection-tile:focus-visible { outline: 3px solid color-mix(in srgb, var(--collection-color, var(--accent)) 32%, transparent); outline-offset: 2px; }
+.profile-collection-tile-icon { width: 42px; height: 42px; flex: 0 0 42px; display: grid; place-items: center; border-radius: 13px; color: var(--collection-color, var(--accent)); background: color-mix(in srgb, var(--collection-color, var(--accent)) 12%, white); font-size: 19px; font-weight: 700; }
+.profile-collection-tile-copy { min-width: 0; flex: 1; display: grid; gap: 5px; }
+.profile-collection-tile-copy strong { overflow: hidden; color: var(--text); font-size: 12px; line-height: 1.3; text-overflow: ellipsis; }
+.profile-collection-tile-copy small { color: var(--text-3); font-size: 10px; }
+.profile-collection-tile-arrow { color: var(--text-3); font-size: 23px; line-height: 1; transition: transform var(--t-fast), color var(--t-fast); }
+.profile-collection-tile:hover .profile-collection-tile-arrow { color: var(--collection-color, var(--accent)); transform: translateX(2px); }
+.profile-collection-detail { max-width: 900px; }
+.profile-collection-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.profile-collection-detail-title { display: flex; align-items: center; gap: 12px; }
+.profile-collection-detail-title h2 { margin: 0 0 4px; }
+.profile-collection-detail-title p { margin: 0; }
+.profile-collection-detail .profile-books-panel { margin: 0; }
 .profile-collections-grid .dashboard-panel-head { margin-bottom: 8px; }
 .profile-collections-grid .dashboard-panel-head h2 { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .profile-collections-grid .dashboard-panel-head h2::before { content: ''; width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--collection-color, var(--accent)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--collection-color, var(--accent)) 12%, transparent); }
