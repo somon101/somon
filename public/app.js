@@ -114,6 +114,7 @@ const state = {
 
 let hoverTimers = {};
 let hoverIntervals = {};
+let viewerAbortController = null;
 
 /* ============ API / DATA LAYER ============ */
 let ready = false;
@@ -240,6 +241,10 @@ function charMentionsCount(id) {
 
 function render() {
   queueSync();
+  if (state.page !== 'post' && viewerAbortController) {
+    viewerAbortController.abort();
+    viewerAbortController = null;
+  }
   const app = document.getElementById('app');
   const role = viewRole();
   if (state.page === 'login') {
@@ -411,13 +416,13 @@ function cardHTML(p, idx = 0) {
   const n = photos.length;
   const slides = n === 0
     ? `<div class="card-slide active"><span class="card-slide-label">${escapeHtml(p.title)}</span></div>`
-    : photos.map((ph, i) => `<div class="card-slide ${i===0?'active':''}">${ph.url ? `<img src="${ph.url}" alt="">` : `<span class="card-slide-label">Фото ${String(i+1).padStart(2,'0')}</span>`}</div>`).join('');
+    : photos.map((ph, i) => `<div class="card-slide ${i===0?'active':''}">${ph.url ? `<img ${i===0 ? `src="${escapeHtml(ph.url)}"` : `data-src="${escapeHtml(ph.url)}"`} alt="" loading="lazy" decoding="async">` : `<span class="card-slide-label">Фото ${String(i+1).padStart(2,'0')}</span>`}</div>`).join('');
   const bars = Array.from({length: Math.max(n, 1)}).map((_, i) =>
     `<span ${i===0?'class="active"':''}><i></i></span>`
   ).join('');
   return `
-    <div class="card" style="animation-delay:${idx * 40}ms" onmouseenter="startPreview(${p.id})" onmouseleave="stopPreview(${p.id})" onclick="openPost(${p.id})" data-post="${p.id}" data-project-id="${escapeHtml(p.id)}">
-      <div class="card-preview" style="view-transition-name:${state.currentPost && String(state.currentPost.id)===String(p.id)?'project-hero':'none'}">
+    <div class="card" style="animation-delay:${Math.min(idx, 8) * 24}ms" onmouseenter="startPreview(${p.id})" onmouseleave="stopPreview(${p.id})" onclick="openPost(${p.id})" data-post="${p.id}" data-project-id="${escapeHtml(p.id)}">
+      <div class="card-preview">
         <div class="card-progress">${bars}</div>
         ${slides}
         ${n > 0 ? `<div class="card-badge">${n} фото</div>` : ''}
@@ -439,9 +444,11 @@ function startPreview(postId) {
   const total = slides.length;
   if (total < 2) return;
   let idx = 0;
+  loadCardSlide(slides[idx]);
   hoverTimers[postId] = setTimeout(() => {
     hoverIntervals[postId] = setInterval(() => {
       idx = (idx + 1) % total;
+      loadCardSlide(slides[idx]);
       slides.forEach((s, i) => s.classList.toggle('active', i === idx));
       bars.forEach((b, i) => {
         b.classList.remove('active', 'done');
@@ -450,6 +457,10 @@ function startPreview(postId) {
       });
     }, 1200);
   }, 350);
+}
+function loadCardSlide(slide) {
+  const img = slide && slide.querySelector('img[data-src]');
+  if (img) { img.src = img.dataset.src; img.removeAttribute('data-src'); }
 }
 function stopPreview(postId) {
   if (hoverTimers[postId]) { clearTimeout(hoverTimers[postId]); delete hoverTimers[postId]; }
@@ -480,7 +491,8 @@ function projectGalleryPhotos(project) {
 }
 function viewHome() {
   const projects = orderedProjects(state.posts.filter(project => project.visible));
-  return `<div class="page-head"><div class="page-head-left"><div class="page-title">Портфолио</div><div class="page-sub">Мои проекты — ${projects.length}</div></div></div>${projects.length ? `<div class="feed">${projects.map((project, index) => cardHTML(project, index)).join('')}</div>` : '<div class="empty">Пока нет опубликованных проектов.</div>'}`;
+  const materialsButton = viewRole() === 'guest' ? `<button class="btn btn-ghost" type="button" onclick="go('materials')">${IC.chain} Обмен материалами</button>` : '';
+  return `<div class="page-head"><div class="page-head-left"><div class="page-title">Портфолио</div><div class="page-sub">Мои проекты — ${projects.length}</div></div>${materialsButton ? `<div class="page-actions">${materialsButton}</div>` : ''}</div>${projects.length ? `<div class="feed">${projects.map((project, index) => cardHTML(project, index)).join('')}</div>` : '<div class="empty">Пока нет опубликованных проектов.</div>'}`;
 }
 
 /* ============ SHARE MATERIALS ============ */
@@ -2013,18 +2025,12 @@ function openPost(id) {
   state.postReturnScroll = state.postReturnPage === 'home' ? window.scrollY : 0;
   state.currentPost = state.posts.find(p => String(p.id) === String(id));
   if (!state.currentPost) return;
-  const source = Array.from(document.querySelectorAll('[data-project-id]')).find(element => String(element.dataset.projectId) === String(id));
-  const cover = source && source.querySelector('.portfolio-project-cover,.card-preview');
-  if (cover && document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    cover.style.viewTransitionName = 'project-hero';
-    document.startViewTransition(() => go('post'));
-  } else go('post');
+  go('post');
 }
 function returnFromPost() {
   const page = state.postReturnPage || 'home';
-  const restore = () => { state.page = page; render(); window.scrollTo({ top: page === 'home' ? state.postReturnScroll : 0, behavior: 'auto' }); };
-  if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(restore);
-  else { restore(); requestAnimationFrame(() => window.scrollTo({ top: page === 'home' ? state.postReturnScroll : 0, behavior: 'auto' })); }
+  state.page = page; render();
+  requestAnimationFrame(() => window.scrollTo({ top: page === 'home' ? state.postReturnScroll : 0, behavior: 'auto' }));
 }
 function viewPost() {
   const p = state.currentPost || state.posts[0];
@@ -2036,14 +2042,14 @@ function viewPost() {
   const technologies = Array.isArray(p.technologies) ? p.technologies : String(p.technologies || '').split(',').map(tag=>tag.trim()).filter(Boolean);
   const slides = n === 0
     ? `<div class="post-img"><span class="post-img-label">${escapeHtml(p.title)}</span></div>`
-    : photos.map((ph, i) => `<div class="post-img">${ph.url ? `<img src="${escapeHtml(ph.url)}" alt="${escapeHtml(p.title)} — фото ${i+1}" loading="${i===0?'eager':'lazy'}">` : `<span class="post-img-label">Фото ${String(i+1).padStart(2,'0')} / ${String(n).padStart(2,'0')}</span>`}</div>`).join('');
+    : photos.map((ph, i) => `<div class="post-img">${ph.url ? `<img ${i===0 ? `src="${escapeHtml(ph.url)}"` : `data-src="${escapeHtml(ph.url)}"`} alt="${escapeHtml(p.title)} — фото ${i+1}" loading="lazy" decoding="async">` : `<span class="post-img-label">Фото ${String(i+1).padStart(2,'0')} / ${String(n).padStart(2,'0')}</span>`}</div>`).join('');
   return `
     <button class="breadcrumb" type="button" onclick="returnFromPost()">← Назад</button>
     <div class="post-viewer">
       ${state.user === 'admin' && !state.guestMode && n ? `<button class="post-photo-delete" type="button" onclick="deleteCurrentPostPhoto()" title="Удалить эту фотографию" aria-label="Удалить эту фотографию">${IC.trash}</button>` : ''}
       <button class="nav-arrow nav-prev" id="btnPrev" onclick="slide(-1)">‹</button>
       <button class="nav-arrow nav-next" id="btnNext" onclick="slide(1)">›</button>
-      <div class="post-gallery" id="gallery" style="view-transition-name:project-hero" tabindex="0" role="region" aria-label="Фотографии проекта" onkeydown="if(event.key==='ArrowLeft'){event.preventDefault();slide(-1)}else if(event.key==='ArrowRight'){event.preventDefault();slide(1)}">
+      <div class="post-gallery" id="gallery" tabindex="0" role="region" aria-label="Фотографии проекта" onkeydown="if(event.key==='ArrowLeft'){event.preventDefault();slide(-1)}else if(event.key==='ArrowRight'){event.preventDefault();slide(1)}">
         ${slides}
       </div>
     </div>
@@ -2071,12 +2077,14 @@ function renderAuthorLink(source, extraClass = '') {
   return `<button class="publication-author ${extraClass}" type="button" onclick="event.stopPropagation();openAuthorProfileFromElement(this)" data-author-login="${escapeHtml(author.login)}" data-author-name="${escapeHtml(author.name)}" data-author-bio="${escapeHtml(author.bio)}" data-author-photo="${escapeHtml(author.photo)}" data-photo-x="${position.x}" data-photo-y="${position.y}" data-photo-zoom="${position.zoom}" aria-label="Открыть профиль автора @${escapeHtml(author.login)}"><span class="publication-author-avatar">${image}</span><span class="publication-author-info"><strong>@${escapeHtml(author.login)}</strong>${author.name ? `<small>${escapeHtml(author.name)}</small>` : ''}</span></button>`;
 }
 function deleteCurrentPostPhoto() {
+  if (state.user !== 'admin' || state.guestMode) return;
   const post = state.currentPost;
   const gallery = document.getElementById('gallery');
   const displayedPhotos = post && projectGalleryPhotos(post);
   if (!post || !gallery || !displayedPhotos || !displayedPhotos.length) return;
   const index = Math.max(0, Math.min(displayedPhotos.length - 1, Math.round(gallery.scrollLeft / Math.max(1, gallery.clientWidth))));
-  const separateCover = post.cover && !postPhotoList(post).some(photo => photo && photo.url === post.cover);
+  const coverUrl = typeof post.cover === 'string' ? post.cover : post.cover && post.cover.url;
+  const separateCover = Boolean(coverUrl && !postPhotoList(post).some(photo => photo && photo.url === coverUrl));
   if (separateCover && index === 0) {
     if (!confirm('Удалить обложку проекта?')) return;
     post.cover = ''; render(); return;
@@ -2090,18 +2098,32 @@ function deleteCurrentPostPhoto() {
 }
 function initViewer() {
   const gal = document.getElementById('gallery'); if (!gal) return;
+  if (viewerAbortController) viewerAbortController.abort();
+  viewerAbortController = new AbortController();
+  const { signal } = viewerAbortController;
   let isDown = false, startX = 0, startScroll = 0;
-  gal.addEventListener('mousedown', (e) => { isDown = true; startX = e.pageX; startScroll = gal.scrollLeft; gal.classList.add('dragging'); });
-  window.addEventListener('mousemove', (e) => { if (!isDown) return; gal.scrollLeft = startScroll - (e.pageX - startX); });
-  window.addEventListener('mouseup', () => { if (!isDown) return; isDown = false; gal.classList.remove('dragging'); snapToNearest(); });
-  gal.addEventListener('scroll', () => { updateCounter(); updateArrows(); });
-  window.addEventListener('resize', () => snapToNearest());
+  gal.addEventListener('mousedown', (e) => { isDown = true; startX = e.pageX; startScroll = gal.scrollLeft; gal.classList.add('dragging'); }, { signal });
+  window.addEventListener('mousemove', (e) => { if (!isDown) return; gal.scrollLeft = startScroll - (e.pageX - startX); }, { signal });
+  window.addEventListener('mouseup', () => { if (!isDown) return; isDown = false; gal.classList.remove('dragging'); snapToNearest(); }, { signal });
+  gal.addEventListener('scroll', () => { updateCounter(); updateArrows(); }, { signal, passive: true });
+  window.addEventListener('resize', () => snapToNearest(), { signal, passive: true });
   updateArrows(); updateCounter();
+}
+function loadViewerSlide(index) {
+  const gallery = document.getElementById('gallery');
+  if (!gallery || !gallery.children.length) return;
+  const count = gallery.children.length;
+  [index, index + 1].forEach(i => {
+    if (i < count) {
+      const img = gallery.children[i].querySelector('img[data-src]');
+      if (img) { img.src = img.dataset.src; img.removeAttribute('data-src'); }
+    }
+  });
 }
 function snapToNearest() { const g = document.getElementById('gallery'); if (!g) return; const w = g.clientWidth; const i = Math.round(g.scrollLeft / w); g.scrollTo({ left: i * w, behavior: 'smooth' }); }
 function slide(dir) { const g = document.getElementById('gallery'); if (!g) return; const w = g.clientWidth; const i = Math.round(g.scrollLeft / w); const n = i + dir; if (n < 0 || n >= g.children.length) return; g.scrollTo({ left: n * w, behavior: 'smooth' }); }
 function goToSlide(i) { const g = document.getElementById('gallery'); if (!g) return; g.scrollTo({ left: i * g.clientWidth, behavior: 'smooth' }); }
-function updateCounter() { const g = document.getElementById('gallery'); if (!g) return; const w = g.clientWidth; const i = Math.round(g.scrollLeft / w); const c = document.getElementById('curNum'); if (c) c.textContent = String(i + 1).padStart(2, '0'); document.querySelectorAll('.dot').forEach((d, k) => d.classList.toggle('active', k === i)); }
+function updateCounter() { const g = document.getElementById('gallery'); if (!g) return; const w = g.clientWidth; const i = Math.round(g.scrollLeft / w); loadViewerSlide(i); const c = document.getElementById('curNum'); if (c) c.textContent = String(i + 1).padStart(2, '0'); document.querySelectorAll('.dot').forEach((d, k) => d.classList.toggle('active', k === i)); }
 function updateArrows() { const g = document.getElementById('gallery'); if (!g) return; const w = g.clientWidth; const i = Math.round(g.scrollLeft / w); const t = g.children.length; const p = document.getElementById('btnPrev'); const n = document.getElementById('btnNext'); if (p) p.disabled = i <= 0; if (n) n.disabled = i >= t - 1; }
 
 /* ============ USERS ============ */
