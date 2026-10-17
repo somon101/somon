@@ -1027,6 +1027,8 @@ input[type="date"] { color-scheme: light; }
 .share-manager-use-ordinary { margin-top: 7px; padding: 4px 0; border: 0; color: var(--accent); background: transparent; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
 .share-manager-use-ordinary:hover { text-decoration: underline; }
 .share-manager-primary-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin-top: 10px; }
+.share-manager-create-quick { width: 100%; min-height: 42px; margin-top: 9px; padding: 9px 12px; border: 1px solid rgba(111,87,232,.22); border-radius: 11px; color: var(--accent); background: var(--accent-soft); font: inherit; font-size: 12px; font-weight: 750; cursor: pointer; transition: background var(--t-fast), transform var(--t-fast), box-shadow var(--t-fast); }
+.share-manager-create-quick:hover { background: rgba(111,87,232,.14); box-shadow: 0 5px 14px rgba(91,75,190,.1); transform: translateY(-1px); }
 .share-manager-action-button { min-height: 54px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); background: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: background var(--t-fast), border-color var(--t-fast), transform var(--t-fast); }
 .share-manager-action-button > span { color: var(--accent); font-size: 18px; }
 .share-manager-action-button:hover:not(:disabled) { border-color: var(--accent-soft-2); background: var(--accent-soft); transform: translateY(-1px); }
