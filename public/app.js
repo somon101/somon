@@ -122,6 +122,7 @@ let viewerAbortController = null;
 let shareDialogItemId = null;
 let shareDialogSelected = '';
 let shareDialogQr = '';
+let shareDialogQrLoading = false;
 let shareDialogMessage = '';
 
 /* ============ API / DATA LAYER ============ */
@@ -792,10 +793,11 @@ async function copyShareText(id) {
 function openShareDialog(id) {
   const item = state.shareItems.find(entry => entry.id === id);
   if (!item || state.user !== 'admin' || state.guestMode) return;
-  shareDialogItemId = id; shareDialogQr = ''; shareDialogMessage = '';
+  shareDialogItemId = id; shareDialogQr = ''; shareDialogQrLoading = false; shareDialogMessage = '';
   const activeLinks = (item.shareLinks || []).filter(link => !link.expiresAt || new Date(link.expiresAt).getTime() > Date.now());
   shareDialogSelected = item.access === 'public' ? 'ordinary' : (activeLinks[0] ? `special:${activeLinks[0].id}` : '');
   renderShareDialog();
+  if (shareDialogSelected) showShareQr(shareDialogSelected === 'ordinary' ? 'ordinary' : 'special', shareDialogSelected === 'ordinary' ? undefined : Number(shareDialogSelected.slice(8)));
 }
 function shareDialogUrl(item, selected = shareDialogSelected) {
   if (selected === 'ordinary') return item.access === 'public' ? `${location.origin}${location.pathname}?material=${encodeURIComponent(item.token)}` : '';
@@ -811,21 +813,25 @@ function renderShareDialog() {
   const selectedUrl = shareDialogUrl(item);
   const root = document.getElementById('modal-root');
   root.innerHTML = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-form share-manager-modal" role="dialog" aria-modal="true" aria-labelledby="share-manager-title" onclick="event.stopPropagation()">
-    <button class="share-manager-close" type="button" onclick="closeModal()" aria-label="Закрыть">×</button><span class="share-manager-mark">↗</span><h2 id="share-manager-title">Поделиться</h2><p class="share-manager-subtitle">${escapeHtml(shareItemTitle(item))}</p>
-    <div class="share-manager-section"><div class="share-manager-section-title">Обычная ссылка</div><div class="share-manager-link-row ${!ordinaryUrl?'disabled':''}"><label><input type="radio" name="share-link-choice" ${shareDialogSelected==='ordinary'?'checked':''} ${ordinaryUrl?'':'disabled'} onchange="selectShareLink('ordinary')"><span><b>С учётом настроек доступа</b><small>${ordinaryUrl?'Работают текущие настройки публикации':'Публикация доступна только по специальной ссылке'}</small></span></label><button type="button" class="share-manager-icon-button" ${ordinaryUrl?'':'disabled'} onclick="showShareQr('ordinary')" title="Показать QR-код" aria-label="Показать QR-код">▦</button></div>${ordinaryUrl ? `<div class="share-manager-url-row"><code title="${escapeHtml(ordinaryUrl)}">${escapeHtml(ordinaryUrl)}</code><button type="button" class="share-manager-copy-url" onclick="copyShareUrl(this.dataset.url)" data-url="${escapeHtml(ordinaryUrl)}">Копировать</button></div>` : ''}</div>
-    <div class="share-manager-section"><div class="share-manager-section-title">Специальные ссылки</div>${specialLinks.length ? specialLinks.map(link => { const expired = link.expiresAt && new Date(link.expiresAt).getTime() <= Date.now(); const selection=`special:${link.id}`; const url = shareDialogUrl(item, selection); return `<div class="share-manager-link-row ${expired?'disabled':''}"><label><input type="radio" name="share-link-choice" ${shareDialogSelected===selection?'checked':''} ${expired?'disabled':''} onchange="selectShareLink('${selection}')"><span><b>${link.hasPassword?'Защищена паролем':'Без пароля'}</b><small>${expired?'Срок истёк':link.expiresAt?`Действует до ${formatShareDateTime(link.expiresAt)}`:'Без срока действия'}</small></span></label><button type="button" class="share-manager-icon-button" ${expired?'disabled':''} onclick="showShareQr('special',${link.id})" title="Показать QR-код" aria-label="Показать QR-код">▦</button><button type="button" class="share-manager-revoke" onclick="revokeSpecialShareLink(${link.id})">Отозвать</button></div>${!expired ? `<div class="share-manager-url-row"><code title="${escapeHtml(url)}">${escapeHtml(url)}</code><button type="button" class="share-manager-copy-url" onclick="copyShareUrl(this.dataset.url)" data-url="${escapeHtml(url)}">Копировать</button></div>` : ''}`; }).join('') : '<p class="share-manager-empty">Пока специальных ссылок нет.</p>'}</div>
-    <details class="share-manager-create"><summary>＋ Создать специальную ссылку</summary><div class="share-manager-create-fields"><label>Пароль <input id="share-link-password" type="password" autocomplete="new-password" placeholder="Необязательно · от 4 символов"></label><label>Срок ссылки <span class="share-manager-expiry"><input id="share-link-quantity" type="number" min="1" step="1" value="1" disabled><select id="share-link-unit" onchange="document.getElementById('share-link-quantity').disabled=!this.value"><option value="">Бессрочно</option><option value="minutes">Минуты</option><option value="hours">Часы</option><option value="days">Дни</option></select></span></label><button type="button" class="btn btn-primary" onclick="createSpecialShareLink()">Создать ссылку</button></div></details>
-    ${shareDialogQr ? `<div class="share-manager-qr"><img src="${shareDialogQr}" alt="QR-код ссылки на публикацию"><span>Отсканируйте код, чтобы открыть публикацию</span></div>` : ''}
-    <div class="share-manager-footer"><span class="share-manager-message" role="status">${escapeHtml(shareDialogMessage)}</span><button type="button" class="btn btn-primary" ${selectedUrl?'':'disabled'} onclick="copySelectedShareLink()">Копировать выбранную ссылку</button></div>
+    <button class="share-manager-close" type="button" onclick="closeModal()" aria-label="Закрыть">×</button><h2 id="share-manager-title">Поделиться публикацией</h2><p class="share-manager-subtitle">Отсканируйте QR-код, чтобы открыть материал</p>
+    <div class="share-manager-qr-stage">${shareDialogQr ? `<img src="${shareDialogQr}" alt="QR-код ссылки на публикацию">` : `<div class="share-manager-qr-placeholder" role="status">${shareDialogQrLoading ? 'Создаём QR-код…' : 'Выберите или создайте ссылку ниже'}</div>`}</div>
+    <div class="share-manager-primary-link"><span>Ссылка на публикацию</span><div><code title="${escapeHtml(selectedUrl)}">${selectedUrl ? escapeHtml(selectedUrl) : 'Сначала создайте специальную ссылку'}</code>${selectedUrl ? `<button type="button" onclick="copyShareUrl(this.dataset.url)" data-url="${escapeHtml(selectedUrl)}" aria-label="Скопировать ссылку">▢</button>` : ''}</div></div>
+    <div class="share-manager-primary-actions"><button type="button" class="share-manager-action-button" ${selectedUrl?'':'disabled'} onclick="copySelectedShareLink()"><span>▢</span>Копировать ссылку</button><button type="button" class="share-manager-action-button" ${shareDialogQr?'':'disabled'} onclick="downloadShareQr()"><span>⇩</span>Скачать QR-код</button></div>
+    <p class="share-manager-message" role="status">${escapeHtml(shareDialogMessage)}</p>
+    <details class="share-manager-options"><summary>Настройки доступа и ссылки</summary>
+      <div class="share-manager-section"><div class="share-manager-section-title">Обычная ссылка</div><div class="share-manager-link-row ${!ordinaryUrl?'disabled':''}"><label><input type="radio" name="share-link-choice" ${shareDialogSelected==='ordinary'?'checked':''} ${ordinaryUrl?'':'disabled'} onchange="selectShareLink('ordinary')"><span><b>С учётом настроек доступа</b><small>${ordinaryUrl?'Работают текущие настройки публикации':'Публикация доступна только по специальной ссылке'}</small></span></label></div></div>
+      <div class="share-manager-section"><div class="share-manager-section-title">Специальные ссылки</div>${specialLinks.length ? specialLinks.map(link => { const expired = link.expiresAt && new Date(link.expiresAt).getTime() <= Date.now(); const selection=`special:${link.id}`; const url = shareDialogUrl(item, selection); return `<div class="share-manager-link-row ${expired?'disabled':''}"><label><input type="radio" name="share-link-choice" ${shareDialogSelected===selection?'checked':''} ${expired?'disabled':''} onchange="selectShareLink('${selection}')"><span><b>${link.hasPassword?'Защищена паролем':'Без пароля'}</b><small>${expired?'Срок истёк':link.expiresAt?`Действует до ${formatShareDateTime(link.expiresAt)}`:'Без срока действия'}</small></span></label><button type="button" class="share-manager-revoke" onclick="revokeSpecialShareLink(${link.id})">Отозвать</button></div>${!expired ? `<div class="share-manager-url-row"><code title="${escapeHtml(url)}">${escapeHtml(url)}</code><button type="button" class="share-manager-copy-url" onclick="copyShareUrl(this.dataset.url)" data-url="${escapeHtml(url)}">Копировать</button></div>` : ''}`; }).join('') : '<p class="share-manager-empty">Пока специальных ссылок нет.</p>'}</div>
+      <details class="share-manager-create"><summary>＋ Создать специальную ссылку</summary><div class="share-manager-create-fields"><label>Пароль <input id="share-link-password" type="password" autocomplete="new-password" placeholder="Необязательно · от 4 символов"></label><label>Срок ссылки <span class="share-manager-expiry"><input id="share-link-quantity" type="number" min="1" step="1" value="1" disabled><select id="share-link-unit" onchange="document.getElementById('share-link-quantity').disabled=!this.value"><option value="">Бессрочно</option><option value="minutes">Минуты</option><option value="hours">Часы</option><option value="days">Дни</option></select></span></label><button type="button" class="btn btn-primary" onclick="createSpecialShareLink()">Создать ссылку</button></div></details>
+    </details>
   </div></div>`;
   document.body.style.overflow = 'hidden';
 }
-function selectShareLink(selection) { shareDialogSelected = selection; shareDialogQr = ''; shareDialogMessage = ''; renderShareDialog(); }
+function selectShareLink(selection) { shareDialogSelected = selection; shareDialogQr = ''; shareDialogMessage = ''; renderShareDialog(); if (selection) showShareQr(selection === 'ordinary' ? 'ordinary' : 'special', selection === 'ordinary' ? undefined : Number(selection.slice(8))); }
 async function copyShareUrl(url) {
   if (!url) return;
   try { await navigator.clipboard.writeText(url); }
   catch { const area = document.createElement('textarea'); area.value = url; area.style.position = 'fixed'; area.style.opacity = '0'; document.body.appendChild(area); area.select(); document.execCommand('copy'); area.remove(); }
-  shareDialogMessage = 'Ссылка скопирована'; renderShareDialog();
+  shareDialogMessage = 'Ссылка скопирована'; const status = document.querySelector('.share-manager-modal .share-manager-message'); if (status) status.textContent = shareDialogMessage;
 }
 async function copySelectedShareLink() {
   const item = state.shareItems.find(entry => entry.id === shareDialogItemId);
@@ -833,16 +839,22 @@ async function copySelectedShareLink() {
   if (!url) return;
   try { await navigator.clipboard.writeText(url); }
   catch { const area = document.createElement('textarea'); area.value = url; area.style.position = 'fixed'; area.style.opacity = '0'; document.body.appendChild(area); area.select(); document.execCommand('copy'); area.remove(); }
-  shareDialogMessage = 'Ссылка скопирована'; renderShareDialog();
+  shareDialogMessage = 'Ссылка скопирована'; const status = document.querySelector('.share-manager-modal .share-manager-message'); if (status) status.textContent = shareDialogMessage;
 }
 async function showShareQr(kind, linkId) {
+  shareDialogQrLoading = true; shareDialogQr = ''; shareDialogMessage = ''; renderShareDialog();
   const endpoint = kind === 'ordinary' ? `/api/share-items/${shareDialogItemId}/qr` : `/api/share-links/${linkId}/qr`;
   try {
     const response = await fetch(endpoint); const data = await response.json();
     if (!data.ok) { shareDialogMessage = data.error || 'Не удалось создать QR-код'; shareDialogQr = ''; }
     else { shareDialogQr = data.dataUrl; shareDialogSelected = kind === 'ordinary' ? 'ordinary' : `special:${linkId}`; shareDialogMessage = ''; }
   } catch { shareDialogMessage = 'Нет соединения с сервером'; shareDialogQr = ''; }
+  shareDialogQrLoading = false;
   renderShareDialog();
+}
+function downloadShareQr() {
+  if (!shareDialogQr) return;
+  const link = document.createElement('a'); link.href = shareDialogQr; link.download = 'publication-qr.png'; document.body.appendChild(link); link.click(); link.remove();
 }
 async function createSpecialShareLink() {
   const password = document.getElementById('share-link-password')?.value || '';
@@ -862,7 +874,7 @@ async function createSpecialShareLink() {
     const item = state.shareItems.find(entry => entry.id === shareDialogItemId);
     if (item) item.shareLinks = [data.link, ...(item.shareLinks || [])];
     shareDialogSelected = `special:${data.link.id}`; shareDialogMessage = 'Специальная ссылка создана'; shareDialogQr = '';
-    renderShareDialog();
+    renderShareDialog(); showShareQr('special', data.link.id);
   } catch { shareDialogMessage = 'Нет соединения с сервером'; renderShareDialog(); }
 }
 async function revokeSpecialShareLink(id) {
