@@ -172,14 +172,17 @@ function seed() {
 }
 
 function emptyData() {
-  return { tasks: [], characters: [], nationalities: [], compliments: [], advice: [], posts: [], profile: { name: '', bio: '' } };
+  return { tasks: [], characters: [], nationalities: [], compliments: [], advice: [], posts: [], books: [], profile: { name: '', bio: '' } };
 }
 
 function getData() {
   const row = db.prepare('SELECT json FROM data WHERE id = 1').get();
   if (!row) return emptyData();
   try {
-    return JSON.parse(row.json);
+    const data = JSON.parse(row.json);
+    if (!Array.isArray(data.books)) data.books = Array.isArray(data.profile?.books) ? data.profile.books : [];
+    if (data.profile && typeof data.profile === 'object') delete data.profile.books;
+    return data;
   } catch {
     return emptyData();
   }

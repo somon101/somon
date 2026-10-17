@@ -159,6 +159,7 @@ app.get('/api/bootstrap', (req, res) => {
   payload.nationalities = data.nationalities || [];
   payload.compliments = data.compliments || [];
   payload.advice = data.advice || [];
+  payload.books = data.books || [];
   payload.profile = data.profile || { name: '', bio: '' };
 
   if (req.user.role === 'admin') {
@@ -226,7 +227,7 @@ app.post('/api/me/password', requireAuth, (req, res) => {
 app.put('/api/state', requireAuth, (req, res) => {
   const data = dbm.getData();
   const allowed = req.user.role === 'admin'
-    ? ['tasks', 'characters', 'nationalities', 'compliments', 'advice', 'posts', 'profile']
+    ? ['tasks', 'characters', 'nationalities', 'compliments', 'advice', 'posts', 'books', 'profile']
     : ['characters', 'nationalities', 'compliments', 'advice'];
   const body = req.body || {};
   for (const key of allowed) {
@@ -315,7 +316,7 @@ function getPublicAuthorPayload(data = dbm.getData()) {
     bio: String(profile.bio || ''),
     photo: String(profile.photo || ''),
     photoPosition: profile.photoPosition || { x: 50, y: 50, zoom: 100 },
-    books: Array.isArray(profile.books) ? profile.books.map(book => ({ title: String(book?.title || ''), author: String(book?.author || '') })).filter(book => book.title.trim()) : [],
+    books: Array.isArray(data.books) ? data.books.map(book => ({ id: String(book?.id || ''), title: String(book?.title || ''), author: String(book?.author || '') })).filter(book => book.title.trim()) : [],
   };
 }
 function shareItemPayload(item, isAdmin = false, visitorHash = '') {
