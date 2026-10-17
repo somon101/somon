@@ -593,7 +593,7 @@ button { font-family: inherit; cursor: pointer; }
 .dashboard-task-panel .chip.active b { color: #633cda; }
 .dashboard-task-panel-head, .dashboard-task-filters { flex: 0 0 auto; }
 .dashboard-task-list { flex: 1 1 auto; min-height: 0; max-height: none; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; gap: 7px; scrollbar-width: thin; }
-.dashboard-task-list .task { padding: 10px; gap: 9px; border-radius: 12px; }
+.dashboard-task-list .task { width: 88%; align-self: flex-start; padding: 10px; gap: 9px; border-radius: 12px; }
 .dashboard-task-list .task-title { margin-bottom: 5px; font-size: 12px; }
 .dashboard-task-list .task-meta { gap: 5px; }
 .dashboard-task-list .tag { font-size: 9px; padding: 3px 7px; }
@@ -1490,7 +1490,7 @@ input[type="date"] { color-scheme: light; }
 .collection-cover-control .form-hint { flex-basis: 100%; }
 .profile-book-modal select { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); background: var(--surface); font: inherit; }
 .author-collections-grid { margin-top: 14px; }
-@media (max-width: 700px) { .dashboard-task-panel { height: clamp(420px, 74vh, 650px); } .profile-collections-grid { grid-template-columns: 1fr; gap: 10px; } .profile-collections-grid .profile-books-list { max-height: 190px; } }
+@media (max-width: 700px) { .dashboard-task-panel { height: clamp(420px, 74vh, 650px); } .dashboard-task-list .task { width: 100%; } .profile-collections-grid { grid-template-columns: 1fr; gap: 10px; } .profile-collections-grid .profile-books-list { max-height: 190px; } }
 .profile-book-number { color: var(--text-3); font-size: 10px; font-variant-numeric: tabular-nums; }
 .profile-book-actions { display: flex; align-items: center; gap: 5px; }
 .profile-book-actions button { padding: 5px 7px; border: 0; border-radius: 7px; color: var(--text-2); background: var(--surface-2); font: inherit; font-size: 9px; font-weight: 700; cursor: pointer; }
