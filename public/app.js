@@ -931,23 +931,25 @@ function viewDashboard() {
   const open = state.tasks.filter(t => !t.done);
   const urgent = open.filter(t => t.urgent).length;
   return `
-    <div class="page-head">
-      <div class="page-head-left">
-        <div class="page-title">Панель задач</div>
-        <div class="page-sub">Незавершённые задачи — ${open.length}</div>
+    <section class="dashboard-panel dashboard-task-panel">
+      <div class="dashboard-task-panel-head">
+        <div class="dashboard-task-heading">
+          <div class="page-title">Панель задач</div>
+          <div class="page-sub">Незавершённые задачи — ${open.length}</div>
+        </div>
+        <div class="dashboard-task-controls">
+          <button class="btn btn-ghost dashboard-all-tasks" onclick="go('tasks')">${IC.tasks} Все задачи</button>
+          <div class="live-badge"><span class="live-dot"></span>Активно</div>
+        </div>
       </div>
-      <div class="page-actions">
-        <button class="btn btn-ghost" onclick="go('tasks')">${IC.tasks} Все задачи</button>
-        <div class="live-badge"><span class="live-dot"></span>Активно</div>
+      <div class="chips-row dashboard-task-filters">
+        <button type="button" class="chip active" aria-pressed="true" onclick="goTasksFilter('actual')"><span class="chip-dot gray"></span>Актуальные <b>${open.length}</b></button>
+        <button type="button" class="chip" aria-pressed="false" onclick="goTasksFilter('urgent')"><span class="chip-dot red"></span>Срочных <b>${urgent}</b></button>
       </div>
-    </div>
-      <div class="chips-row">
-      <button type="button" class="chip" onclick="goTasksFilter('actual')"><span class="chip-dot gray"></span>Актуальные <b>${open.length}</b></button>
-      <button type="button" class="chip" onclick="goTasksFilter('urgent')"><span class="chip-dot red"></span>Срочных <b>${urgent}</b></button>
-    </div>
-    <div class="task-list">
-      ${open.length === 0 ? '<div class="empty">Нет активных задач</div>' : open.map((t, i) => taskHTML(t, 'view', i)).join('')}
-    </div>
+      <div class="task-list dashboard-task-list">
+        ${open.length === 0 ? '<div class="empty">Нет активных задач</div>' : open.map((t, i) => taskHTML(t, 'view', i)).join('')}
+      </div>
+    </section>
   `;
 }
 
