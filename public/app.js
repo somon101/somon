@@ -2555,15 +2555,17 @@ const PROFILE_COLLECTION_CONFIG = {
   notes: { title: 'Заметки', count: 'заметок', icon: '✎', primary: 'title', meta: 'tag', primaryLabel: 'Заголовок', metaLabel: 'Тема или метка', body: 'text', bodyLabel: 'Текст заметки', bodyPlaceholder: 'Текст заметки…', emptyTitle: 'Заметка', bodyRequired: true, optionalPrimary: true, link: false },
 };
 function profileCollectionIcon(type) {
-  const paths = {
-    books: '<path d="M12 6.5C9.8 4.9 7 4.5 3.8 5.4v13c3.2-.9 6-.5 8.2 1.1m0-13c2.2-2.2 5-2.6 8.2-1.7v13c-3.2-.9-6-.5-8.2 1.7m0-13v13"/><path d="M6.5 8.5c1.3-.2 2.6 0 3.8.6M6.5 12c1.3-.2 2.6 0 3.8.6m7.2-4.1c-1.3-.2-2.6 0-3.8.6m3.8 2.9c-1.3-.2-2.6 0-3.8.6"/>',
-    watchedVideos: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>',
-    listenedMusic: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><path d="M9 8l12-2"/>',
-    quotes: '<path d="M10 11H5.5A2.5 2.5 0 0 1 3 8.5v-1A2.5 2.5 0 0 1 5.5 5H10v6Zm11 0h-4.5A2.5 2.5 0 0 1 14 8.5v-1A2.5 2.5 0 0 1 16.5 5H21v6ZM10 11c0 4-1.7 6.5-5 8m16-8c0 4-1.7 6.5-5 8"/>',
-    journal: '<rect x="5" y="4" width="16" height="17" rx="2.5"/><path d="M8 4V2m5 2V2m5 2V2M9 9h8m-8 4h8m-8 4h5"/><path d="M3 7v11"/>',
-    notes: '<path d="M13 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m11 13 8.5-8.5a2.1 2.1 0 0 1 3 3L14 16l-4 1z"/>',
+  const icons = {
+    books: ['#9b72ff', '#6241e8', '<path d="M12 7.2C9.5 5.2 6.5 5 3.5 6v12c3.2-1.1 6-.7 8.5 1.2 2.5-1.9 5.3-2.3 8.5-1.2V6c-3-1-6-.8-8.5 1.2Z" fill="url(#pci-books)"/><path d="M12 7.4v11.7M6.1 9.1c1.5-.2 2.8.1 4 .8m-4 2.6c1.5-.2 2.8.1 4 .8m7.8-4.2c-1.5-.2-2.8.1-4 .8m4 2.6c-1.5-.2-2.8.1-4 .8" fill="none" stroke="#fff" stroke-width="1.35" stroke-linecap="round"/>'],
+    watchedVideos: ['#ff8877', '#e34f65', '<rect x="3" y="5" width="18" height="14" rx="4" fill="url(#pVideo)"/><path d="m10 8.8 5.7 3.2-5.7 3.2V8.8Z" fill="#fff"/><circle cx="6.5" cy="7.5" r=".7" fill="#fff" opacity=".8"/>'],
+    listenedMusic: ['#ffd46a', '#ee8b27', '<path d="M10 16.7V5.3l10-2v11.4" fill="none" stroke="url(#pMusic)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 8.2 20 6.3" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/><ellipse cx="6.8" cy="17.5" rx="3.4" ry="2.5" transform="rotate(-18 6.8 17.5)" fill="url(#pMusic)"/><ellipse cx="16.8" cy="15.4" rx="3.4" ry="2.5" transform="rotate(-18 16.8 15.4)" fill="url(#pMusic)"/>'],
+    quotes: ['#62d8ad', '#248e82', '<path d="M10.5 6H6a3 3 0 0 0-3 3v2a3 3 0 0 0 3 3h2.8c-.4 2-1.6 3.4-3.8 4.5l1.3 2C10 18.6 11 15.6 11 11V6h-.5Zm10 0H16a3 3 0 0 0-3 3v2a3 3 0 0 0 3 3h2.8c-.4 2-1.6 3.4-3.8 4.5l1.3 2C20 18.6 21 15.6 21 11V6h-.5Z" fill="url(#pQuotes)"/><path d="M6.2 8.2h2.1m7.9 0h2.1" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".8"/>'],
+    journal: ['#6fbbff', '#3977e8', '<rect x="5" y="3" width="16" height="18" rx="3" fill="url(#pJournal)"/><path d="M8 3.5v17" stroke="#fff" stroke-width="1.4" opacity=".9"/><path d="M11 8h6m-6 3.5h6m-6 3.5h4" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/><circle cx="5" cy="7" r="1.1" fill="#d9f0ff"/><circle cx="5" cy="12" r="1.1" fill="#d9f0ff"/><circle cx="5" cy="17" r="1.1" fill="#d9f0ff"/>'],
+    notes: ['#ff9bc7', '#d75bb4', '<path d="M6 3h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="url(#pNotes)"/><path d="M15 3v5h5" fill="#fff" opacity=".9"/><path d="M8 12h8m-8 3h5" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/><path d="m14.6 17.2 4.1-4.1 1.5 1.5-4.1 4.1-2 .5.5-2Z" fill="#fff" stroke="#bc3d92" stroke-width=".6"/>'],
   };
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[type] || paths.notes}</svg>`;
+  const [from, to, drawing] = icons[type] || icons.notes;
+  const gradientId = `profile-gradient-${type}`;
+  return `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="${gradientId}" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse"><stop stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs>${drawing.replaceAll(type === 'books' ? 'pci-books' : type === 'watchedVideos' ? 'pVideo' : type === 'listenedMusic' ? 'pMusic' : type === 'quotes' ? 'pQuotes' : type === 'journal' ? 'pJournal' : 'pNotes', gradientId)}</svg>`;
 }
 function normalizeProfileBooks(books) { return normalizeProfileCollection('books', books); }
 function normalizeProfileCollection(type, entries) {
