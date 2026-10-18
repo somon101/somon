@@ -172,7 +172,7 @@ function seed() {
 }
 
 function emptyData() {
-  return { tasks: [], characters: [], nationalities: [], compliments: [], advice: [], posts: [], books: [], watchedVideos: [], listenedMusic: [], quotes: [], journal: [], notes: [], profile: { name: '', bio: '' }, siteContent: {} };
+  return { tasks: [], characters: [], nationalities: [], compliments: [], advice: [], posts: [], books: [], watchedVideos: [], listenedMusic: [], quotes: [], journal: [], notes: [], profile: { name: '', bio: '' } };
 }
 
 function getData() {

@@ -69,22 +69,6 @@ async function main() {
   const b2 = await (await fetch(base + '/api/bootstrap', { headers: { Cookie: 'sid=' + sid } })).json();
   check('персистентность задачи и профиля', b2.tasks.some(t => t.title === 'SMOKE TASK') && b2.profile.name === 'Smoke');
 
-  const siteContent = {
-    intro: { lead: 'Черновой текст', keywords: ['Черновик'] },
-    introPublished: { lead: 'Публичный текст', keywords: ['Опубликовано'] },
-    phrases: [{ id: 'published-phrase', title: 'Публичная фраза', status: 'published' }, { id: 'draft-phrase', title: 'Скрытый черновик', status: 'draft' }],
-    story: [], ideas: [], current: [], principles: [],
-    contacts: { heading: 'Черновые контакты', email: 'draft@example.com', links: [] },
-    contactsPublished: { heading: 'Связаться', email: 'owner@example.com', links: [] },
-    featuredProjectIds: ['draft-project'], featuredProjectIdsPublished: ['published-project'],
-  };
-  r = await fetch(base + '/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: 'sid=' + sid }, body: JSON.stringify({ siteContent }) });
-  check('сохранение отдельного содержимого публичной страницы', (await r.json()).ok === true);
-  const adminContent = await (await fetch(base + '/api/bootstrap', { headers: { Cookie: 'sid=' + sid } })).json();
-  check('администратор видит черновики и сохранённую публикацию', adminContent.siteContent.phrases.length === 2 && adminContent.siteContent.intro.lead === 'Черновой текст');
-  const publicContent = await (await fetch(base + '/api/bootstrap')).json();
-  check('гостю отдаются только опубликованные личные материалы', publicContent.siteContent.phrases.length === 1 && publicContent.siteContent.phrases[0].title === 'Публичная фраза' && publicContent.siteContent.intro.lead === 'Публичный текст' && publicContent.siteContent.contacts.email === 'owner@example.com' && publicContent.siteContent.featuredProjectIds[0] === 'published-project');
-
   r = await fetch(base + '/api/users', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: 'sid=' + sid }, body: JSON.stringify({ login: 'member', password: 'mpass123', role: 'user' }) });
   check('создание пользователя (role user)', (await r.json()).ok === true);
   r = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: 'member', password: 'mpass123' }) });
@@ -115,7 +99,7 @@ async function main() {
   check('приватный файл без авторизации → 401', r.status === 401);
 
   const fd2 = new FormData();
-  fd2.append('file', new Blob(['public-image'], { type: 'image/png' }), 'pub.png');
+  fd2.append('file', new Blob(['public-image'], { type: 'text/plain' }), 'pub.txt');
   r = await fetch(base + '/api/upload?scope=public', { method: 'POST', headers: { Cookie: 'sid=' + sid }, body: fd2 });
   const pub = await r.json();
   check('загрузка публичного файла', pub.ok === true && pub.url.startsWith('/uploads/'));
