@@ -109,6 +109,47 @@ async function main() {
   r = await fetch(base + '/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   check('PUT без авторизации → 401', r.status === 401);
 
+  // Публичная страница «Для гостей»
+  const json = (method, body, auth = true) => ({ method, headers: { 'Content-Type': 'application/json', ...(auth ? { Cookie: 'sid=' + sid } : {}) }, body: JSON.stringify(body) });
+  check('site: гость не видит неопубликованную страницу', (await (await fetch(base + '/api/site')).json()).site === null);
+  r = await fetch(base + '/api/site/draft');
+  check('site: черновик без входа → 401', r.status === 401);
+  r = await fetch(base + '/api/site/draft', { headers: { Cookie: 'sid=' + memberSid } });
+  check('site: черновик для user → 403', r.status === 403);
+  const draft = (await (await fetch(base + '/api/site/draft', { headers: { Cookie: 'sid=' + sid } })).json()).content;
+  check('site: начальные фразы — черновики', draft.about.phrases.length === 3 && draft.about.phrases.every(p => p.status === 'draft'));
+  draft.about.phrases[0].status = 'published';
+  draft.about.phrases[1].status = 'hidden';
+  draft.story.events = [{ title: '<img src=x onerror=alert(1)>', summary: 'Коротко', date: '2020-05', status: 'published', image: 'javascript:alert(1)' }, { title: 'Черновик', status: 'draft' }];
+  draft.contacts.items = [{ kind: 'email', value: 'me@example.com', label: 'Почта', status: 'published' }, { kind: 'link', value: 'javascript:alert(1)', status: 'published' }];
+  r = await fetch(base + '/api/site/draft', json('PUT', { content: draft }));
+  check('site: автосохранение черновика', (await r.json()).ok === true);
+  check('site: автосохранение не публикует', (await (await fetch(base + '/api/site')).json()).site === null);
+  r = await fetch(base + '/api/site/publish', json('POST', { content: draft }));
+  check('site: публикация без подтверждения → 400', r.status === 400);
+  r = await fetch(base + '/api/site/publish', json('POST', { content: draft, confirm: true }, false));
+  check('site: публикация без входа → 401', r.status === 401);
+  r = await fetch(base + '/api/site/publish', json('POST', { content: draft, confirm: true }));
+  check('site: публикация с подтверждением', (await r.json()).ok === true);
+  const site = (await (await fetch(base + '/api/site')).json()).site;
+  check('site: гость видит только опубликованные фразы', site.about.phrases.length === 1 && site.about.phrases[0].text === 'Создаю новое');
+  check('site: черновое событие скрыто, опасный адрес картинки отброшен', site.story.events.length === 1 && site.story.events[0].image === '');
+  check('site: контакт javascript: отброшен, почта осталась', site.contacts.items.length === 1 && site.contacts.items[0].url === 'mailto:me@example.com');
+  check('site: bootstrap отдаёт опубликованную страницу', (await (await fetch(base + '/api/bootstrap')).json()).site.about.phrases.length === 1);
+  const versions = (await (await fetch(base + '/api/site/versions', { headers: { Cookie: 'sid=' + sid } })).json()).versions;
+  check('site: версия создана при публикации', versions.length === 1 && versions[0].kind === 'publish');
+  const fakeImage = new FormData();
+  fakeImage.append('file', new Blob(['not an image'], { type: 'image/png' }), 'fake.png');
+  r = await fetch(base + '/api/site/upload', { method: 'POST', headers: { Cookie: 'sid=' + sid }, body: fakeImage });
+  check('site: подделка изображения отклонена', r.status === 400);
+  const realImage = new FormData();
+  realImage.append('file', new Blob([Buffer.from('89504e470d0a1a0a0000', 'hex')], { type: 'image/png' }), 'real.png');
+  r = await fetch(base + '/api/site/upload', { method: 'POST', headers: { Cookie: 'sid=' + sid }, body: realImage });
+  const siteImg = await r.json();
+  check('site: изображение сохранено на сервере', siteImg.ok === true && (await fetch(base + siteImg.url)).status === 200);
+  r = await fetch(base + '/api/state', json('PUT', { tasks: [newTask], posts: [] }));
+  check('site: PUT /api/state не трогает публичную страницу', (await r.json()).ok && (await (await fetch(base + '/api/site')).json()).site.about.phrases.length === 1);
+
   r = await fetch(base + '/api/logout', { method: 'POST', headers: { Cookie: 'sid=' + sid } });
   check('выход', (await r.json()).ok === true);
   const after = await (await fetch(base + '/api/bootstrap', { headers: { Cookie: 'sid=' + sid } })).json();

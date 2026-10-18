@@ -8,6 +8,7 @@ const multer = require('multer');
 const QRCode = require('qrcode');
 const { hashPassword, verifyPassword, parseCookies } = require('./auth');
 const dbm = require('./db');
+const { createSiteStore } = require('./site');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = __dirname;
@@ -17,6 +18,7 @@ const COOKIE_SECURE = process.env.COOKIE_SECURE === '1';
 
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 dbm.seed();
+const siteStore = createSiteStore(dbm.db);
 
 const app = express();
 app.disable('x-powered-by');
@@ -26,7 +28,8 @@ app.use(express.json({ limit: '10mb' }));
 // Базовые security-заголовки.
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
+  // SAMEORIGIN: редактор публичной страницы показывает предпросмотр во фрейме своего же сайта.
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
   next();
@@ -148,6 +151,7 @@ app.get('/api/bootstrap', (req, res) => {
     me: req.user ? { login: req.user.login, role: req.user.role } : null,
     needsSetup: dbm.countUsers() === 0,
     publicAuthor: getPublicAuthorPayload(data),
+    site: siteStore.getPublic(),
   };
 
   if (!req.user) {
@@ -589,10 +593,60 @@ app.delete('/api/share-items/:id', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
+/* ---------- public page «Для гостей» ---------- */
+const SITE_IMAGE_TYPES = { 'image/jpeg': ['ffd8ff'], 'image/png': ['89504e47'], 'image/webp': ['52494646'], 'image/gif': ['47494638'] };
+const siteUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => { const dir = path.join(UPLOADS_DIR, 'public'); fs.mkdirSync(dir, { recursive: true }); cb(null, dir); },
+    filename: (_req, file, cb) => cb(null, `site-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif' })[file.mimetype] || ''}`),
+  }),
+  limits: { fileSize: 8 * 1024 * 1024, files: 1 },
+  fileFilter(_req, file, cb) {
+    if (!SITE_IMAGE_TYPES[file.mimetype]) return cb(new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname));
+    cb(null, true);
+  },
+});
+
+app.get('/api/site', (req, res) => res.json({ ok: true, site: siteStore.getPublic() }));
+app.get('/api/site/draft', requireAdmin, (req, res) => res.json({ ok: true, ...siteStore.getDraft() }));
+// Автосохранение и ручное сохранение пишут только черновик; ручное дополнительно создаёт версию.
+app.put('/api/site/draft', requireAdmin, (req, res) => {
+  const body = req.body || {};
+  if (!body.content || typeof body.content !== 'object') return res.status(400).json({ ok: false, error: 'Нет содержимого' });
+  res.json({ ok: true, ...siteStore.saveDraft(body.content, { snapshot: body.manual === true }) });
+});
+app.post('/api/site/publish', requireAdmin, (req, res) => {
+  const body = req.body || {};
+  if (body.confirm !== true) return res.status(400).json({ ok: false, error: 'Публикация требует подтверждения' });
+  if (!body.content || typeof body.content !== 'object') return res.status(400).json({ ok: false, error: 'Нет содержимого' });
+  res.json({ ok: true, ...siteStore.publish(body.content) });
+});
+app.get('/api/site/versions', requireAdmin, (req, res) => res.json({ ok: true, versions: siteStore.listVersions() }));
+app.get('/api/site/versions/:id', requireAdmin, (req, res) => {
+  const version = siteStore.getVersion(req.params.id);
+  if (!version) return res.status(404).json({ ok: false, error: 'Версия не найдена' });
+  res.json({ ok: true, version });
+});
+app.post('/api/site/upload', requireAdmin, siteUpload.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ ok: false, error: 'Файл не получен' });
+  // Проверяем сигнатуру файла, а не только заявленный тип.
+  const head = Buffer.alloc(4);
+  const fd = fs.openSync(req.file.path, 'r');
+  try { fs.readSync(fd, head, 0, 4, 0); } finally { fs.closeSync(fd); }
+  const hex = head.toString('hex');
+  if (!SITE_IMAGE_TYPES[req.file.mimetype].some(sig => hex.startsWith(sig))) {
+    fs.unlinkSync(req.file.path);
+    return res.status(400).json({ ok: false, error: 'Файл не похож на изображение JPEG, PNG, WebP или GIF' });
+  }
+  res.json({ ok: true, url: '/uploads/' + req.file.filename });
+});
+
 /* ---------- error handler ---------- */
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) {
-    const msg = err.code === 'LIMIT_FILE_SIZE' ? 'Файл слишком большой (максимум 25 МБ)' : 'Ошибка загрузки файла';
+    const msg = err.code === 'LIMIT_FILE_SIZE'
+      ? (req.path === '/api/site/upload' ? 'Изображение слишком большое (максимум 8 МБ)' : 'Файл слишком большой (максимум 25 МБ)')
+      : (req.path === '/api/site/upload' ? 'Допустимы только JPEG, PNG, WebP или GIF' : 'Ошибка загрузки файла');
     return res.status(400).json({ ok: false, error: msg });
   }
   console.error(err);
