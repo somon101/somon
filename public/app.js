@@ -528,7 +528,9 @@ function projectGalleryPhotos(project) {
 function viewHome() {
   const projects = orderedProjects(state.posts.filter(project => project.visible));
   const materialsButton = viewRole() === 'guest' ? `<button class="btn btn-ghost" type="button" onclick="go('materials')">${IC.chain} Обмен материалами</button>` : '';
-  return `<div class="page-head"><div class="page-head-left"><div class="page-title">Портфолио</div><div class="page-sub">Мои проекты — ${projects.length}</div></div>${materialsButton ? `<div class="page-actions">${materialsButton}</div>` : ''}</div>${projects.length ? `<div class="feed">${projects.map((project, index) => cardHTML(project, index)).join('')}</div>` : '<div class="empty">Пока нет опубликованных проектов.</div>'}`;
+  const loginButton = !state.user ? `<button class="btn btn-primary" type="button" onclick="go('login')">Войти</button>` : '';
+  const actions = [materialsButton, loginButton].filter(Boolean).join('');
+  return `<div class="page-head"><div class="page-head-left"><div class="page-title">Портфолио</div><div class="page-sub">Мои проекты — ${projects.length}</div></div>${actions ? `<div class="page-actions">${actions}</div>` : ''}</div>${projects.length ? `<div class="feed">${projects.map((project, index) => cardHTML(project, index)).join('')}</div>` : '<div class="empty">Пока нет опубликованных проектов.</div>'}`;
 }
 
 /* ============ SHARE MATERIALS ============ */

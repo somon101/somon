@@ -99,7 +99,7 @@ async function main() {
   check('приватный файл без авторизации → 401', r.status === 401);
 
   const fd2 = new FormData();
-  fd2.append('file', new Blob(['public-image'], { type: 'text/plain' }), 'pub.txt');
+  fd2.append('file', new Blob(['public-image'], { type: 'image/png' }), 'pub.png');
   r = await fetch(base + '/api/upload?scope=public', { method: 'POST', headers: { Cookie: 'sid=' + sid }, body: fd2 });
   const pub = await r.json();
   check('загрузка публичного файла', pub.ok === true && pub.url.startsWith('/uploads/'));
