@@ -376,7 +376,7 @@ function renderSidebar(role) {
 }
 
 function renderGuestViewSwitch() {
-  return `<div class="guest-view-switch-row"><button class="guest-view-switch ${state.guestMode ? 'active' : ''}" type="button" aria-pressed="${state.guestMode}" onclick="toggleGuestPreview()"><span class="guest-view-switch-icon">${IC.eye}</span><span>${state.guestMode ? 'Просмотр как гость включён' : 'Как видят гости'}</span><span class="guest-view-switch-state">${state.guestMode ? 'Вкл.' : ''}</span></button></div>`;
+  return `<div class="guest-view-switch-row"><button class="guest-view-switch ${state.guestMode ? 'active' : ''}" type="button" aria-pressed="${state.guestMode}" onclick="toggleGuestPreview()"><span class="guest-view-switch-icon">${IC.eye}</span><span>${state.guestMode ? 'Выйти из просмотра гостей' : 'Как видят гости'}</span><span class="guest-view-switch-state">${state.guestMode ? 'В админку' : ''}</span></button></div>`;
 }
 
 function renderPage() {
@@ -528,10 +528,7 @@ function projectGalleryPhotos(project) {
 function viewHome() {
   const projects = orderedProjects(state.posts.filter(project => project.visible));
   const materialsButton = viewRole() === 'guest' ? `<button class="btn btn-ghost" type="button" onclick="go('materials')">${IC.chain} Обмен материалами</button>` : '';
-  const loginButton = !state.user ? `<button class="btn btn-primary" type="button" onclick="go('login')">Войти</button>` : '';
-  const logoutButton = state.user ? `<button class="btn btn-ghost" type="button" onclick="logout()">Выйти</button>` : '';
-  const actions = [materialsButton, loginButton, logoutButton].filter(Boolean).join('');
-  return `<div class="page-head"><div class="page-head-left"><div class="page-title">Портфолио</div><div class="page-sub">Мои проекты — ${projects.length}</div></div>${actions ? `<div class="page-actions">${actions}</div>` : ''}</div>${projects.length ? `<div class="feed">${projects.map((project, index) => cardHTML(project, index)).join('')}</div>` : '<div class="empty">Пока нет опубликованных проектов.</div>'}`;
+  return `<div class="page-head"><div class="page-head-left"><div class="page-title">Портфолио</div><div class="page-sub">Мои проекты — ${projects.length}</div></div>${materialsButton ? `<div class="page-actions">${materialsButton}</div>` : ''}</div>${projects.length ? `<div class="feed">${projects.map((project, index) => cardHTML(project, index)).join('')}</div>` : '<div class="empty">Пока нет опубликованных проектов.</div>'}`;
 }
 
 /* ============ SHARE MATERIALS ============ */
