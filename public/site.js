@@ -1,0 +1,623 @@
+/* ============ ПУБЛИЧНАЯ СТРАНИЦА «ДЛЯ ГОСТЕЙ» ============
+   Рендер разделов, навигация и лёгкие CSS 3D-сцены без сторонних библиотек.
+   Данные: state.site (только опубликованное), state.posts (проекты), state.publicAuthor (профиль). */
+
+const SITE_SECTIONS = [
+  { id: 'top', label: 'Главная' },
+  { id: 'projects', label: 'Проекты' },
+  { id: 'about', label: 'Обо мне' },
+  { id: 'story', label: 'Моя история' },
+  { id: 'ideas', label: 'Мир моих идей' },
+  { id: 'now', label: 'Чем я сейчас живу' },
+  { id: 'principles', label: 'Мои принципы' },
+  { id: 'contacts', label: 'Контакты' },
+];
+const SITE_SYMBOLS = {
+  sphere: 'Сфера', prism: 'Призма', ring: 'Кольцо', compass: 'Компас', book: 'Книга', sprout: 'Росток',
+  light: 'Свет', bridge: 'Мост', key: 'Ключ', mountain: 'Гора', wave: 'Волна', spark: 'Искра',
+};
+const IDEA_STATUS_LABELS = { conceived: 'Задумана', exploring: 'Исследую', planned: 'Планирую' };
+const CONTACT_KIND_LABELS = { email: 'Почта', phone: 'Телефон', link: 'Ссылка', social: 'Соцсеть', project: 'Проект' };
+
+// Состояние сцен живёт между перерисовками render().
+const sx = { yaw: 0, pitch: -8, zoom: 1, idea: '', now: '', principle: '', event: '', eventReturnY: 0, eventOpener: null, cleanup: null, menuOpen: false };
+
+const sxReduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sxLite = () => sxReduced() || (navigator.connection && navigator.connection.saveData) || (navigator.hardwareConcurrency || 8) <= 4;
+const sxStore = {
+  get(key) { try { return window.localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { window.localStorage.setItem(key, value); } catch {} },
+};
+
+// Та же фильтрация, что на сервере: в предпросмотре черновика показываем только «Опубликовано».
+function sitePublicView(content) {
+  if (!content) return null;
+  const pub = items => (Array.isArray(items) ? items : []).filter(item => item && item.status === 'published');
+  return {
+    hero: { characteristics: pub(content.hero?.characteristics) },
+    projects: content.projects || { featuredId: '', otherIds: [] },
+    about: { phrases: pub(content.about?.phrases) },
+    story: { events: pub(content.story?.events).filter(e => e.title || e.summary) },
+    ideas: { items: pub(content.ideas?.items).filter(x => x.title) },
+    now: { items: pub(content.now?.items).filter(x => x.title) },
+    principles: { items: pub(content.principles?.items).filter(x => x.title) },
+    contacts: { heading: content.contacts?.heading || '', items: pub(content.contacts?.items).filter(x => x.url) },
+  };
+}
+
+function siteData() {
+  const site = state.site || {};
+  return {
+    characteristics: site.hero?.characteristics || [],
+    projects: site.projects || { featuredId: '', otherIds: [] },
+    phrases: site.about?.phrases || [],
+    events: siteSortedEvents(site.story?.events || []),
+    ideas: site.ideas?.items || [],
+    now: site.now?.items || [],
+    principles: site.principles?.items || [],
+    contacts: site.contacts || { heading: '', items: [] },
+  };
+}
+function siteSortedEvents(events) {
+  return events.map((event, index) => ({ event, index })).sort((a, b) => {
+    if (a.event.date && b.event.date) return a.event.date.localeCompare(b.event.date) || a.index - b.index;
+    if (a.event.date) return -1;
+    if (b.event.date) return 1;
+    return a.index - b.index;
+  }).map(entry => entry.event);
+}
+
+function siteFeaturedProjects(selection) {
+  const visible = orderedProjects(state.posts.filter(project => project.visible));
+  const byId = id => visible.find(project => String(project.id) === String(id));
+  let main = selection.featuredId ? byId(selection.featuredId) : null;
+  let others = (selection.otherIds || []).map(byId).filter(project => project && project !== main);
+  // Если автор ещё ничего не выбрал — берём проекты в их собственном порядке.
+  if (!main && !others.length) { main = visible[0] || null; others = visible.slice(1, 4); }
+  return { main, others: others.slice(0, 4), total: visible.length };
+}
+
+function siteFormatDate(value) {
+  if (!value) return '';
+  const [y, m, d] = value.split('-').map(Number);
+  const months = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+  const monthsGen = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  if (d) return `${d} ${monthsGen[m - 1]} ${y}`;
+  if (m) return `${months[m - 1]} ${y}`;
+  return String(y);
+}
+function siteEventWhen(event) {
+  if (event.period) return event.period;
+  const start = siteFormatDate(event.date);
+  const end = siteFormatDate(event.dateEnd);
+  return start && end ? `${start} — ${end}` : start;
+}
+const sxText = value => escapeHtml(value).replace(/\n/g, '<br>');
+
+/* ---------- символы: стекло, металл, бумага ---------- */
+function siteSymbol(type, uidSeed = '') {
+  const g = `sxg-${type}-${uidSeed}`;
+  const defs = `<defs>
+    <linearGradient id="${g}-m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f4f2"/><stop offset=".45" stop-color="#a9aaa8"/><stop offset=".55" stop-color="#d9dad7"/><stop offset="1" stop-color="#6f706e"/></linearGradient>
+    <linearGradient id="${g}-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#dfe6ea" stop-opacity=".35"/></linearGradient>
+  </defs>`;
+  const m = `url(#${g}-m)`, gl = `url(#${g}-g)`;
+  const shapes = {
+    sphere: `<circle cx="50" cy="50" r="34" fill="${gl}" stroke="rgba(30,30,30,.25)"/><ellipse cx="40" cy="38" rx="12" ry="7" fill="#fff" opacity=".8"/><ellipse cx="50" cy="88" rx="26" ry="4" fill="rgba(0,0,0,.08)"/>`,
+    prism: `<path d="M50 12 84 78H16Z" fill="${gl}" stroke="rgba(30,30,30,.3)"/><path d="M50 12 62 78H38Z" fill="#fff" opacity=".55"/><ellipse cx="50" cy="88" rx="30" ry="4" fill="rgba(0,0,0,.08)"/>`,
+    ring: `<ellipse cx="50" cy="50" rx="34" ry="34" fill="none" stroke="${m}" stroke-width="9"/><ellipse cx="50" cy="50" rx="34" ry="34" fill="none" stroke="#fff" stroke-width="1.5" opacity=".7" stroke-dasharray="30 180"/>`,
+    compass: `<circle cx="50" cy="50" r="34" fill="#fbfaf7" stroke="${m}" stroke-width="5"/><path d="M50 22 57 50 50 78 43 50Z" fill="#2a2a2a"/><path d="M50 22 57 50H43Z" fill="#b5462f"/><circle cx="50" cy="50" r="3" fill="${m}"/>`,
+    book: `<path d="M14 26c12-4 24-3 36 4v50c-12-7-24-8-36-4Z" fill="#f6f2e9" stroke="rgba(30,30,30,.35)"/><path d="M86 26c-12-4-24-3-36 4v50c12-7 24-8 36-4Z" fill="#efe9dc" stroke="rgba(30,30,30,.35)"/><path d="M22 38c8-2 15-1 22 2M22 48c8-2 15-1 22 2M56 40c7-3 14-4 22-2" stroke="rgba(30,30,30,.25)" fill="none"/>`,
+    sprout: `<path d="M50 84V46" stroke="#4b6b3a" stroke-width="3" fill="none"/><path d="M50 52C34 50 26 38 28 26c14 0 22 10 22 26Z" fill="#7c9a5c"/><path d="M50 46c4-14 16-20 26-18-2 14-12 20-26 18Z" fill="#9db77b"/><ellipse cx="50" cy="86" rx="22" ry="5" fill="#8a7a62" opacity=".55"/>`,
+    light: `<circle cx="50" cy="44" r="22" fill="${gl}" stroke="rgba(30,30,30,.25)"/><circle cx="50" cy="44" r="10" fill="#f3d27a" opacity=".85"/><rect x="40" y="66" width="20" height="14" rx="3" fill="${m}"/>`,
+    bridge: `<path d="M8 70H92" stroke="${m}" stroke-width="6"/><path d="M14 70C30 36 70 36 86 70" fill="none" stroke="${m}" stroke-width="4"/><path d="M30 70V52M50 70V44M70 70V52" stroke="${m}" stroke-width="2.5"/>`,
+    key: `<circle cx="32" cy="50" r="16" fill="none" stroke="${m}" stroke-width="7"/><path d="M48 50H88M76 50v12M86 50v9" stroke="${m}" stroke-width="7" stroke-linecap="round"/>`,
+    mountain: `<path d="M8 82 40 30 56 54 66 40 92 82Z" fill="#e9e7e1" stroke="rgba(30,30,30,.3)"/><path d="M40 30 48 43 40 40 34 46Z" fill="#fff"/>`,
+    wave: `<path d="M8 56c12-14 22-14 32 0s20 14 30 0 16-12 22-4" fill="none" stroke="#3f6f8f" stroke-width="5" stroke-linecap="round"/><path d="M8 72c12-14 22-14 32 0s20 14 30 0 16-12 22-4" fill="none" stroke="#9cbccd" stroke-width="4" stroke-linecap="round"/>`,
+    spark: `<path d="M50 10 58 42 90 50 58 58 50 90 42 58 10 50 42 42Z" fill="${m}"/>`,
+  };
+  return `<svg class="sx-symbol" viewBox="0 0 100 100" aria-hidden="true" focusable="false">${defs}${shapes[type] || shapes.sphere}</svg>`;
+}
+function siteVisual(item, seed) {
+  return item.image
+    ? `<img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.imageAlt || '')}" loading="lazy" decoding="async">`
+    : siteSymbol(item.symbol, seed);
+}
+
+/* ---------- разделы ---------- */
+function siteNav(sections) {
+  const extra = viewRole() === 'guest' && !state.sitePreview
+    ? `<button class="sx-nav-extra" type="button" onclick="go('materials')">Материалы</button>`
+    : '';
+  const links = sections.map(s => `<a href="#site-${s.id}" data-sx-link="${s.id}" onclick="siteGoTo(event,'${s.id}')">${s.label}</a>`).join('');
+  return `<nav class="sx-nav ${sx.menuOpen ? 'is-open' : ''}" aria-label="Разделы страницы">
+    <div class="sx-nav-bar">
+      <div class="sx-nav-links">${links}</div>
+      <button class="sx-nav-toggle" type="button" aria-expanded="${sx.menuOpen}" aria-controls="sx-nav-menu" onclick="siteToggleMenu()"><span class="sx-burger" aria-hidden="true"><i></i><i></i></span><span class="sx-nav-current">Разделы</span></button>
+      ${extra ? `<div class="sx-nav-extras">${extra}</div>` : ''}
+    </div>
+    <div class="sx-nav-menu" id="sx-nav-menu">${links}${extra}</div>
+  </nav>`;
+}
+
+function siteHero(d) {
+  const author = getPublicAuthor();
+  const name = (state.publicAuthor && state.publicAuthor.name) || '';
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const nameHTML = words.length ? words.map((w, i) => `<span class="sx-name-line" style="--i:${i}">${escapeHtml(w)}</span>`).join('') : '<span class="sx-name-line">Портфолио</span>';
+  const photo = author.photo ? `<figure class="sx-portrait"><div class="sx-portrait-inner"><img src="${escapeHtml(author.photo)}" alt="${escapeHtml(name ? `Портрет: ${name}` : 'Портрет автора')}" style="object-position:${getProfilePhotoPosition(author).x}% ${getProfilePhotoPosition(author).y}%" fetchpriority="high"></div></figure>` : '';
+  const traits = d.characteristics.length ? `<ul class="sx-traits">${d.characteristics.map(t => `<li>${escapeHtml(t.text)}</li>`).join('')}</ul>` : '';
+  const showHint = !sxStore.get('sx-visited');
+  return `<section class="sx-section sx-hero ${photo ? '' : 'no-photo'}" id="site-top" data-sx-section="top" aria-labelledby="sx-hero-title">
+    <div class="sx-hero-forms" aria-hidden="true"><span class="sx-form sx-form-disc"></span><span class="sx-form sx-form-rod"></span><span class="sx-form sx-form-orb"></span></div>
+    <div class="sx-hero-copy">
+      <p class="sx-eyebrow">Портфолио</p>
+      <h1 class="sx-name" id="sx-hero-title">${nameHTML}</h1>
+      ${author.bio ? `<p class="sx-lead">${escapeHtml(author.bio)}</p>` : ''}
+      ${traits}
+    </div>
+    ${photo}
+    ${showHint ? `<div class="sx-scroll-hint" id="sx-scroll-hint"><span>Прокрутите, чтобы исследовать</span><svg viewBox="0 0 12 40" aria-hidden="true"><path d="M6 0V38M1 33l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1"/></svg></div>` : ''}
+  </section>`;
+}
+
+function siteProjects(d) {
+  const { main, others, total } = siteFeaturedProjects(d.projects);
+  if (!main && !others.length) return '';
+  return `<section class="sx-section sx-projects" id="site-projects" data-sx-section="projects" aria-labelledby="sx-projects-title">
+    <header class="sx-head sx-reveal"><p class="sx-eyebrow">Избранное</p><h2 id="sx-projects-title">Избранные проекты</h2></header>
+    <div class="sx-proj-grid ${others.length ? '' : 'single'}">
+      ${main ? `<div class="sx-proj-main sx-reveal">${cardHTML(main, 0)}</div>` : ''}
+      ${others.length ? `<div class="sx-proj-side">${others.map((p, i) => `<div class="sx-reveal" style="--d:${i}">${cardHTML(p, i + 1)}</div>`).join('')}</div>` : ''}
+    </div>
+    <div class="sx-proj-more sx-reveal"><button class="sx-pill" type="button" onclick="go('gallery')"><span>Все проекты${total ? ` · ${total}` : ''}</span><span class="sx-pill-icon" aria-hidden="true">→</span></button></div>
+  </section>`;
+}
+
+function siteAbout(d) {
+  if (!d.phrases.length) return '';
+  return `<section class="sx-section sx-about" id="site-about" data-sx-section="about" aria-labelledby="sx-about-title">
+    <h2 class="sx-visually-hidden" id="sx-about-title">Обо мне в нескольких словах</h2>
+    <p class="sx-eyebrow sx-reveal" aria-hidden="true">Обо мне в нескольких словах</p>
+    <ul class="sx-phrases">${d.phrases.map((p, i) => `<li class="sx-reveal" style="--i:${i}">${escapeHtml(p.text)}</li>`).join('')}</ul>
+  </section>`;
+}
+
+function siteStory(d) {
+  if (!d.events.length) return '';
+  const events = d.events.map((e, i) => {
+    const hasMore = Boolean(e.details || (e.images && e.images.length));
+    const open = sx.event === e.id;
+    const when = siteEventWhen(e);
+    const media = e.image ? `<button class="sx-event-media" type="button" ${hasMore ? `onclick="siteOpenEvent('${e.id}', this)"` : 'tabindex="-1"'} aria-label="${escapeHtml(hasMore ? `Открыть историю: ${e.title}` : e.title)}"><img src="${escapeHtml(e.image)}" alt="${escapeHtml(e.imageAlt || e.title)}" loading="lazy" decoding="async"></button>` : '';
+    return `<article class="sx-event ${i % 2 ? 'is-right' : 'is-left'} ${e.image ? '' : 'no-media'} ${open ? 'is-open' : ''}" data-event="${e.id}" aria-labelledby="sx-ev-${e.id}">
+      <span class="sx-event-dot" aria-hidden="true"></span>
+      ${media}
+      <div class="sx-event-copy">
+        ${when ? `<p class="sx-event-when">${e.date ? `<time datetime="${escapeHtml(e.date)}">${escapeHtml(when)}</time>` : escapeHtml(when)}</p>` : ''}
+        ${e.title ? `<h3 id="sx-ev-${e.id}">${escapeHtml(e.title)}</h3>` : ''}
+        ${e.summary ? `<p class="sx-event-summary">${sxText(e.summary)}</p>` : ''}
+        ${hasMore ? `<button class="sx-link" type="button" aria-expanded="${open}" aria-controls="sx-ev-more-${e.id}" onclick="siteToggleEvent('${e.id}', this)">${open ? 'Свернуть' : 'Читать полностью'}</button>` : ''}
+      </div>
+      ${hasMore ? `<div class="sx-event-more" id="sx-ev-more-${e.id}" ${open ? '' : 'hidden'}>
+        <button class="sx-close" type="button" onclick="siteCloseEvent()"><span aria-hidden="true">×</span>Закрыть</button>
+        ${e.details ? `<div class="sx-event-details">${sxText(e.details)}</div>` : ''}
+        ${e.images && e.images.length ? `<div class="sx-event-gallery">${e.images.map(img => `<img src="${escapeHtml(img.url)}" alt="${escapeHtml(img.alt || '')}" loading="lazy" decoding="async">`).join('')}</div>` : ''}
+      </div>` : ''}
+    </article>`;
+  }).join('');
+  return `<section class="sx-section sx-story ${sx.event ? 'has-open' : ''}" id="site-story" data-sx-section="story" aria-labelledby="sx-story-title">
+    <header class="sx-head sx-reveal"><p class="sx-eyebrow">Хроника</p><h2 id="sx-story-title">Моя история</h2></header>
+    <div class="sx-timeline" id="sx-timeline">
+      <svg class="sx-timeline-line" id="sx-timeline-line" aria-hidden="true" preserveAspectRatio="none"><path d=""/></svg>
+      ${events}
+    </div>
+  </section>`;
+}
+
+function siteDetailPanel(kind, item, extraMeta = '') {
+  if (!item) return '';
+  return `<div class="sx-detail" role="region" aria-live="polite" aria-labelledby="sx-${kind}-detail-title">
+    <button class="sx-close" type="button" onclick="siteSelect('${kind}','')" aria-label="Закрыть"><span aria-hidden="true">×</span></button>
+    ${extraMeta}
+    <h3 id="sx-${kind}-detail-title">${escapeHtml(item.title)}</h3>
+    ${item.summary || item.statement ? `<p class="sx-detail-lead">${sxText(item.summary || item.statement)}</p>` : ''}
+    ${item.details ? `<div class="sx-detail-body">${sxText(item.details)}</div>` : ''}
+  </div>`;
+}
+
+function siteIdeas(d) {
+  if (!d.ideas.length) return '';
+  const n = d.ideas.length;
+  const selected = d.ideas.find(x => x.id === sx.idea) || null;
+  const nodes = d.ideas.map((idea, i) => {
+    const angle = (360 / n) * i;
+    const lift = n > 6 ? (i % 2 ? -1 : 1) * 46 : 0;
+    const active = selected && selected.id === idea.id;
+    return `<button class="sx-node ${active ? 'is-active' : ''}" type="button" style="--a:${angle}deg;--lift:${lift}px" data-idea="${idea.id}" aria-pressed="${Boolean(active)}" onclick="siteSelect('idea','${idea.id}')">
+      <span class="sx-node-face">
+        <span class="sx-node-visual">${siteVisual(idea, 'i' + i)}</span>
+        <span class="sx-node-title">${escapeHtml(idea.title)}</span>
+        <span class="sx-status sx-status-${idea.ideaStatus}"><i aria-hidden="true"></i>${IDEA_STATUS_LABELS[idea.ideaStatus] || ''}</span>
+      </span>
+    </button>`;
+  }).join('');
+  const meta = selected ? `<p class="sx-detail-meta"><span class="sx-status sx-status-${selected.ideaStatus}"><i aria-hidden="true"></i>${IDEA_STATUS_LABELS[selected.ideaStatus] || ''}</span>${selected.category ? `<span>${escapeHtml(selected.category)}</span>` : ''}</p>` : '';
+  return `<section class="sx-section sx-ideas" id="site-ideas" data-sx-section="ideas" aria-labelledby="sx-ideas-title">
+    <header class="sx-head sx-reveal"><p class="sx-eyebrow">Пространство</p><h2 id="sx-ideas-title">Мир моих идей</h2><p class="sx-head-note">Поверните сцену мышью или пальцем, выберите идею. С клавиатуры: стрелки — поворот, + и − — масштаб, 0 — исходный вид.</p></header>
+    <div class="sx-orbit ${selected ? 'has-selection' : ''}" id="sx-orbit" tabindex="0" role="group" aria-label="Сцена идей" aria-describedby="sx-ideas-title">
+      <div class="sx-orbit-stage" id="sx-orbit-stage">
+        <div class="sx-orbit-world" id="sx-orbit-world">
+          <div class="sx-sculpture" aria-hidden="true"><span class="sx-sc-ring a"></span><span class="sx-sc-ring b"></span><span class="sx-sc-ring c"></span><span class="sx-sc-core"></span><span class="sx-sc-shadow"></span></div>
+          ${nodes}
+        </div>
+      </div>
+      <div class="sx-scene-controls">
+        <button type="button" onclick="siteCamera(0,0,-0.1)" aria-label="Уменьшить">−</button>
+        <button type="button" onclick="siteCamera(0,0,0.1)" aria-label="Увеличить">+</button>
+        <button type="button" onclick="siteResetCamera()" aria-label="Вернуть исходный вид">Сбросить вид</button>
+      </div>
+      ${siteDetailPanel('idea', selected, meta)}
+    </div>
+  </section>`;
+}
+
+function siteField(kind, items, title, eyebrow, id, metaFn) {
+  if (!items.length) return '';
+  const selected = items.find(x => x.id === sx[kind]) || null;
+  const nodes = items.map((item, i) => {
+    const active = selected && selected.id === item.id;
+    return `<button class="sx-object ${active ? 'is-active' : ''}" type="button" style="--i:${i}" data-${kind}="${item.id}" aria-pressed="${Boolean(active)}" onclick="siteSelect('${kind}','${item.id}')">
+      <span class="sx-object-visual">${siteVisual(item, kind[0] + i)}</span>
+      <span class="sx-object-copy"><span class="sx-object-title">${escapeHtml(item.title)}</span>${metaFn(item, false)}${item.summary || item.statement ? `<span class="sx-object-sub">${escapeHtml(item.summary || item.statement)}</span>` : ''}</span>
+    </button>`;
+  }).join('');
+  return `<section class="sx-section sx-${id}" id="site-${id}" data-sx-section="${id}" aria-labelledby="sx-${id}-title">
+    <header class="sx-head sx-reveal"><p class="sx-eyebrow">${eyebrow}</p><h2 id="sx-${id}-title">${title}</h2></header>
+    <div class="sx-field ${selected ? 'has-selection' : ''}" data-count="${Math.min(items.length, 9)}">
+      <div class="sx-field-objects">${nodes}</div>
+      ${siteDetailPanel(kind, selected, selected ? metaFn(selected, true) : '')}
+    </div>
+  </section>`;
+}
+function siteNowMeta(item, detail) {
+  const parts = [];
+  if (item.activity) parts.push(`<span class="sx-activity"><i aria-hidden="true"></i>${escapeHtml(item.activity)}</span>`);
+  if (detail && item.updatedAt) parts.push(`<span>Обновлено: <time datetime="${escapeHtml(item.updatedAt)}">${escapeHtml(siteFormatDate(item.updatedAt))}</time></span>`);
+  if (!parts.length) return '';
+  return detail ? `<p class="sx-detail-meta">${parts.join('')}</p>` : `<span class="sx-object-meta">${parts.join('')}</span>`;
+}
+
+function siteContacts(d) {
+  const author = getPublicAuthor();
+  const name = (state.publicAuthor && state.publicAuthor.name) || '';
+  const items = d.contacts.items || [];
+  const heading = d.contacts.heading || 'Будем на связи';
+  return `<section class="sx-section sx-contacts" id="site-contacts" data-sx-section="contacts" aria-labelledby="sx-contacts-title">
+    <div class="sx-contacts-copy sx-reveal">
+      <p class="sx-eyebrow">Контакты</p>
+      <h2 id="sx-contacts-title">${escapeHtml(heading)}</h2>
+      ${items.length ? `<ul class="sx-contact-list">${items.map(c => {
+        const external = /^https?:/.test(c.url);
+        const label = c.label || CONTACT_KIND_LABELS[c.kind] || 'Ссылка';
+        const shown = c.url.replace(/^mailto:|^tel:/, '').replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+        return `<li><a href="${escapeHtml(c.url)}" ${external ? 'target="_blank" rel="noopener noreferrer"' : ''}><span class="sx-contact-label">${escapeHtml(label)}</span><span class="sx-contact-value">${escapeHtml(shown)}</span><span class="sx-contact-arrow" aria-hidden="true">↗</span></a></li>`;
+      }).join('')}</ul>` : ''}
+      ${state.posts.some(p => p.visible) ? `<button class="sx-pill sx-pill-ghost" type="button" onclick="go('gallery')"><span>Посмотреть проекты</span><span class="sx-pill-icon" aria-hidden="true">→</span></button>` : ''}
+    </div>
+    ${author.photo ? `<figure class="sx-contacts-photo sx-reveal"><img src="${escapeHtml(author.photo)}" alt="${escapeHtml(name ? `Фотография: ${name}` : 'Фотография автора')}" loading="lazy" decoding="async"></figure>` : ''}
+    <p class="sx-footer">${escapeHtml(name || 'Портфолио')} · ${new Date().getFullYear()}</p>
+  </section>`;
+}
+
+function viewSitePage() {
+  const d = siteData();
+  const html = {
+    top: siteHero(d),
+    projects: siteProjects(d),
+    about: siteAbout(d),
+    story: siteStory(d),
+    ideas: siteIdeas(d),
+    now: siteField('now', d.now, 'Чем я сейчас живу', 'Сейчас', 'now', siteNowMeta),
+    principles: siteField('principle', d.principles, 'Мои принципы и взгляды', 'Опоры', 'principles', () => ''),
+    contacts: siteContacts(d),
+  };
+  const present = SITE_SECTIONS.filter(s => html[s.id]);
+  return `<div class="sx-page ${sxLite() ? 'is-lite' : ''}">${siteNav(present)}<main class="sx-main">${present.map(s => html[s.id]).join('')}</main></div>`;
+}
+
+/* ---------- взаимодействие ---------- */
+function siteGoTo(event, id) {
+  if (event) event.preventDefault();
+  sx.menuOpen = false;
+  document.querySelector('.sx-nav')?.classList.remove('is-open');
+  document.querySelector('.sx-nav-toggle')?.setAttribute('aria-expanded', 'false');
+  const target = document.getElementById('site-' + id);
+  if (!target) return;
+  target.scrollIntoView({ behavior: sxReduced() ? 'auto' : 'smooth', block: 'start' });
+  const heading = target.querySelector('h1, h2');
+  if (heading) { heading.setAttribute('tabindex', '-1'); heading.focus({ preventScroll: true }); }
+}
+function siteToggleMenu() {
+  sx.menuOpen = !sx.menuOpen;
+  document.querySelector('.sx-nav')?.classList.toggle('is-open', sx.menuOpen);
+  document.querySelector('.sx-nav-toggle')?.setAttribute('aria-expanded', String(sx.menuOpen));
+}
+
+// Перерисовываем только саму секцию, чтобы не терять положение страницы.
+function siteRerenderSection(id) {
+  const d = siteData();
+  const builders = { story: () => siteStory(d), ideas: () => siteIdeas(d), now: () => siteField('now', d.now, 'Чем я сейчас живу', 'Сейчас', 'now', siteNowMeta), principles: () => siteField('principle', d.principles, 'Мои принципы и взгляды', 'Опоры', 'principles', () => '') };
+  const old = document.getElementById('site-' + id);
+  if (!old || !builders[id]) return null;
+  const wrap = document.createElement('div');
+  wrap.innerHTML = builders[id]();
+  const fresh = wrap.firstElementChild;
+  fresh.querySelectorAll('.sx-reveal').forEach(el => el.classList.add('is-in'));
+  fresh.classList.add('is-visible');
+  old.replaceWith(fresh);
+  if (sx.observe) sx.observe(fresh);
+  return fresh;
+}
+
+function siteSelect(kind, itemId) {
+  const section = { idea: 'ideas', now: 'now', principle: 'principles' }[kind];
+  const previous = sx[kind];
+  sx[kind] = previous === itemId ? '' : itemId;
+  const fresh = siteRerenderSection(section);
+  if (!fresh) return;
+  if (kind === 'idea') { siteInitOrbit(); if (sx.idea) siteFaceIdea(sx.idea); }
+  const focusTarget = sx[kind]
+    ? fresh.querySelector('.sx-detail .sx-close')
+    : fresh.querySelector(`[data-${kind}="${previous}"]`);
+  focusTarget?.focus({ preventScroll: true });
+  if (sx[kind]) fresh.querySelector('.sx-detail')?.scrollIntoView({ behavior: sxReduced() ? 'auto' : 'smooth', block: 'nearest' });
+}
+
+function siteToggleEvent(id, opener) { if (sx.event === id) siteCloseEvent(); else siteOpenEvent(id, opener); }
+function siteOpenEvent(id, opener) {
+  sx.eventReturnY = window.scrollY;
+  sx.eventOpener = opener ? (opener.closest('[data-event]')?.querySelector('.sx-link') || opener) : null;
+  sx.event = id;
+  const fresh = siteRerenderSection('story');
+  siteDrawTimeline();
+  const el = fresh && fresh.querySelector(`[data-event="${id}"]`);
+  if (!el) return;
+  el.scrollIntoView({ behavior: sxReduced() ? 'auto' : 'smooth', block: 'start' });
+  el.querySelector('.sx-event-more .sx-close')?.focus({ preventScroll: true });
+}
+function siteCloseEvent() {
+  if (!sx.event) return;
+  const id = sx.event;
+  sx.event = '';
+  const fresh = siteRerenderSection('story');
+  siteDrawTimeline();
+  window.scrollTo({ top: sx.eventReturnY, behavior: 'auto' });
+  (fresh && fresh.querySelector(`[data-event="${id}"] .sx-link`))?.focus({ preventScroll: true });
+}
+
+// Извилистая линия: плавные кривые через точки событий, по очереди отклоняясь в стороны.
+function siteDrawTimeline() {
+  const box = document.getElementById('sx-timeline');
+  const svg = document.getElementById('sx-timeline-line');
+  if (!box || !svg) return;
+  const w = box.clientWidth, h = box.scrollHeight;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.style.height = h + 'px';
+  const mobile = w < 760;
+  const cx = mobile ? 18 : w / 2;
+  const swing = mobile ? 0 : Math.min(36, w * 0.025);
+  const points = [[cx, 0]];
+  box.querySelectorAll('.sx-event-dot').forEach((dot, i) => {
+    const r = dot.getBoundingClientRect(), b = box.getBoundingClientRect();
+    points.push([cx + (i % 2 ? swing : -swing), r.top - b.top + r.height / 2]);
+  });
+  points.push([cx, h]);
+  let d = `M${points[0][0]} ${points[0][1]}`;
+  for (let i = 1; i < points.length; i++) {
+    const [x0, y0] = points[i - 1], [x1, y1] = points[i];
+    const my = (y0 + y1) / 2;
+    d += ` C${x0} ${my} ${x1} ${my} ${x1} ${y1}`;
+  }
+  svg.querySelector('path').setAttribute('d', d);
+  // Точки садятся прямо на линию.
+  box.querySelectorAll('.sx-event-dot').forEach((dot, i) => { dot.style.setProperty('--dx', `${cx + (i % 2 ? swing : -swing)}px`); });
+}
+
+/* ---------- сцена идей ---------- */
+function siteApplyCamera() {
+  const world = document.getElementById('sx-orbit-world');
+  if (!world) return;
+  world.style.setProperty('--yaw', `${sx.yaw}deg`);
+  world.style.setProperty('--pitch', `${sx.pitch}deg`);
+  world.style.setProperty('--zoom', sx.zoom);
+}
+function siteCamera(dYaw, dPitch, dZoom) {
+  sx.yaw = (sx.yaw + dYaw) % 360;
+  sx.pitch = Math.max(-24, Math.min(16, sx.pitch + dPitch));
+  sx.zoom = Math.max(0.75, Math.min(1.35, +(sx.zoom + dZoom).toFixed(2)));
+  siteApplyCamera();
+}
+function siteResetCamera() { sx.yaw = 0; sx.pitch = -8; sx.zoom = 1; siteApplyCamera(); }
+function siteFaceIdea(id) {
+  const node = document.querySelector(`.sx-node[data-idea="${id}"]`);
+  if (!node) return;
+  const angle = parseFloat(node.style.getPropertyValue('--a')) || 0;
+  // Поворачиваем по кратчайшему пути, чтобы выбранная идея оказалась спереди.
+  let target = -angle;
+  while (target - sx.yaw > 180) target -= 360;
+  while (target - sx.yaw < -180) target += 360;
+  sx.yaw = target;
+  siteApplyCamera();
+}
+
+function siteInitOrbit(signal = sx.signal) {
+  const orbit = document.getElementById('sx-orbit');
+  if (!orbit || !signal) return;
+  siteApplyCamera();
+  const pointers = new Map();
+  let start = null, pinch = 0, moved = false;
+  orbit.addEventListener('pointerdown', e => {
+    if (e.target.closest('.sx-scene-controls, .sx-detail')) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    start = { x: e.clientX, y: e.clientY, yaw: sx.yaw, pitch: sx.pitch };
+    moved = false;
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); }
+  }, { signal });
+  orbit.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId) || !start) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) siteCamera(0, 0, (dist - pinch) / 400);
+      pinch = dist; moved = true; return;
+    }
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (!moved && Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+    if (!moved) { moved = true; orbit.setPointerCapture(e.pointerId); orbit.classList.add('is-dragging'); }
+    sx.yaw = start.yaw + dx * 0.35;
+    sx.pitch = Math.max(-24, Math.min(16, start.pitch - dy * 0.15));
+    siteApplyCamera();
+  }, { signal });
+  const end = e => {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = 0;
+    if (!pointers.size) { orbit.classList.remove('is-dragging'); start = null; setTimeout(() => { moved = false; }); }
+  };
+  orbit.addEventListener('pointerup', end, { signal });
+  orbit.addEventListener('pointercancel', end, { signal });
+  // Перетаскивание не должно превращаться в клик по объекту.
+  orbit.addEventListener('click', e => { if (moved && e.target.closest('.sx-node')) { e.stopPropagation(); e.preventDefault(); moved = false; } }, { signal, capture: true });
+  orbit.addEventListener('keydown', e => {
+    if (e.target !== orbit && !e.target.closest('.sx-node')) return;
+    const map = { ArrowLeft: [-15, 0, 0], ArrowRight: [15, 0, 0], ArrowUp: [0, 4, 0], ArrowDown: [0, -4, 0], '+': [0, 0, 0.1], '=': [0, 0, 0.1], '-': [0, 0, -0.1] };
+    if (map[e.key]) { e.preventDefault(); siteCamera(...map[e.key]); }
+    else if (e.key === '0') { e.preventDefault(); siteResetCamera(); }
+  }, { signal });
+}
+
+/* ---------- жизненный цикл ---------- */
+function initSitePage() {
+  destroySitePage();
+  const page = document.querySelector('.sx-page');
+  if (!page) return;
+  const controller = new AbortController();
+  const { signal } = controller;
+  sx.signal = signal;
+  const observers = [];
+  let raf = 0, idleRaf = 0;
+  const lite = sxLite();
+
+  // Плавное появление; без IntersectionObserver всё сразу видно.
+  if ('IntersectionObserver' in window && !sxReduced()) {
+    page.classList.add('sx-animate');
+    const reveal = new IntersectionObserver(entries => entries.forEach(entry => {
+      if (entry.isIntersecting) { entry.target.classList.add('is-in'); reveal.unobserve(entry.target); }
+    }), { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
+    page.querySelectorAll('.sx-reveal').forEach(el => reveal.observe(el));
+    observers.push(reveal);
+  }
+  // Активный пункт навигации и пауза анимаций вне экрана.
+  if ('IntersectionObserver' in window) {
+    const visibility = new IntersectionObserver(entries => entries.forEach(entry => {
+      entry.target.classList.toggle('is-visible', entry.isIntersecting);
+    }), { threshold: 0 });
+    const active = new IntersectionObserver(entries => entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      const id = entry.target.dataset.sxSection;
+      page.querySelectorAll('[data-sx-link]').forEach(a => {
+        const on = a.dataset.sxLink === id;
+        a.classList.toggle('is-active', on);
+        if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+      });
+      const label = SITE_SECTIONS.find(s => s.id === id);
+      const current = page.querySelector('.sx-nav-current');
+      if (current && label) current.textContent = label.label;
+    }), { rootMargin: '-45% 0px -50% 0px' });
+    sx.observe = s => { visibility.observe(s); active.observe(s); };
+    page.querySelectorAll('[data-sx-section]').forEach(sx.observe);
+    observers.push(visibility, active);
+  }
+
+  // Подсказка прокрутки: только при первом посещении, исчезает при начале прокрутки.
+  const hint = document.getElementById('sx-scroll-hint');
+  if (hint) {
+    const onScroll = () => {
+      if (window.scrollY < 24) return;
+      hint.classList.add('is-gone');
+      sxStore.set('sx-visited', '1');
+      window.removeEventListener('scroll', onScroll);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true, signal });
+  }
+
+  // Деликатная реакция портрета и имени на указатель (только мышь, без уменьшения движения).
+  const hero = page.querySelector('.sx-hero');
+  if (hero && !lite && window.matchMedia('(pointer: fine)').matches) {
+    hero.addEventListener('pointermove', e => {
+      const r = hero.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => { hero.style.setProperty('--px', x.toFixed(3)); hero.style.setProperty('--py', y.toFixed(3)); });
+    }, { signal });
+    hero.addEventListener('pointerleave', () => { hero.style.setProperty('--px', 0); hero.style.setProperty('--py', 0); }, { signal });
+  }
+
+  // Портрет уезжает вправо, освобождая место карточкам. Без поддержки scroll-timeline — через rAF.
+  const portrait = page.querySelector('.sx-portrait');
+  if (portrait && !sxReduced() && !CSS.supports('animation-timeline: view()')) {
+    let ticking = false;
+    window.addEventListener('scroll', () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const progress = Math.max(0, Math.min(1, window.scrollY / Math.max(1, hero.offsetHeight)));
+        portrait.style.setProperty('--exit', progress.toFixed(3));
+      });
+    }, { passive: true, signal });
+  }
+
+  // Медленное вращение сцены идей, только когда она на экране и с ней не работают.
+  const orbit = document.getElementById('sx-orbit');
+  if (orbit) {
+    siteInitOrbit(signal);
+    if (!lite) {
+      let last = 0;
+      const tick = time => {
+        idleRaf = requestAnimationFrame(tick);
+        const section = document.getElementById('site-ideas');
+        const live = document.getElementById('sx-orbit');
+        if (!section || !live || !section.classList.contains('is-visible') || sx.idea || live.matches(':hover, :focus-within, .is-dragging')) { last = time; return; }
+        if (last) { sx.yaw = (sx.yaw + (time - last) * 0.004) % 360; siteApplyCamera(); }
+        last = time;
+      };
+      idleRaf = requestAnimationFrame(tick);
+    }
+  }
+
+  siteDrawTimeline();
+  let resizeRaf = 0;
+  window.addEventListener('resize', () => { cancelAnimationFrame(resizeRaf); resizeRaf = requestAnimationFrame(siteDrawTimeline); }, { passive: true, signal });
+  page.querySelectorAll('.sx-event img').forEach(img => { if (!img.complete) img.addEventListener('load', siteDrawTimeline, { once: true, signal }); });
+
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || document.getElementById('modal-root')?.children.length) return;
+    if (sx.event) siteCloseEvent();
+    else if (sx.idea) siteSelect('idea', '');
+    else if (sx.now) siteSelect('now', '');
+    else if (sx.principle) siteSelect('principle', '');
+    else if (sx.menuOpen) siteToggleMenu();
+  }, { signal });
+  document.addEventListener('click', e => { if (sx.menuOpen && !e.target.closest('.sx-nav')) siteToggleMenu(); }, { signal });
+
+  sx.cleanup = () => {
+    controller.abort();
+    observers.forEach(o => o.disconnect());
+    cancelAnimationFrame(raf); cancelAnimationFrame(idleRaf); cancelAnimationFrame(resizeRaf);
+    sx.signal = null;
+    sx.observe = null;
+  };
+}
+function destroySitePage() { if (sx.cleanup) { sx.cleanup(); sx.cleanup = null; } }

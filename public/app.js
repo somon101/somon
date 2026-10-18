@@ -20,6 +20,8 @@ const state = {
   user: null,
   userLogin: '',
   publicAuthor: null,
+  site: null,
+  sitePreview: false,
   authorProfile: null,
   authorReturnPage: 'home',
   profileCollectionOpen: '',
@@ -209,6 +211,7 @@ async function refreshData() {
   state.user = role;
   state.userLogin = data.me ? data.me.login : '';
   state.publicAuthor = data.publicAuthor || (role ? { ...(data.profile || {}), login: state.userLogin } : null);
+  if (!state.sitePreview) state.site = data.site || null;
   needsSetup = data.needsSetup === true;
   state.tasks = Array.isArray(data.tasks) ? data.tasks : [];
   state.characters = Array.isArray(data.characters) ? data.characters : [];
@@ -292,6 +295,7 @@ function render() {
     </div>
   `;
   if (state.page === 'post') initViewer();
+  if (state.page === 'home') initSitePage(); else destroySitePage();
   syncShareCountdown();
 }
 
@@ -381,7 +385,7 @@ function renderGuestViewSwitch() {
 
 function renderPage() {
   const views = {
-    home: viewHome, post: viewPost, login: viewLogin,
+    home: viewSitePage, gallery: viewHome, post: viewPost, login: viewLogin,
     dashboard: viewDashboard, tasks: viewTasks, task: viewTask,
     'posts-admin': viewPostsAdmin,
     perception: viewPerception, characters: viewCharacters,
@@ -528,7 +532,7 @@ function projectGalleryPhotos(project) {
 function viewHome() {
   const projects = orderedProjects(state.posts.filter(project => project.visible));
   const materialsButton = viewRole() === 'guest' ? `<button class="btn btn-ghost" type="button" onclick="go('materials')">${IC.chain} Обмен материалами</button>` : '';
-  return `<div class="page-head"><div class="page-head-left"><div class="page-title">Портфолио</div><div class="page-sub">Мои проекты — ${projects.length}</div></div>${materialsButton ? `<div class="page-actions">${materialsButton}</div>` : ''}</div>${projects.length ? `<div class="feed">${projects.map((project, index) => cardHTML(project, index)).join('')}</div>` : '<div class="empty">Пока нет опубликованных проектов.</div>'}`;
+  return `<button class="breadcrumb" type="button" onclick="go('home')">← На главную</button><div class="page-head"><div class="page-head-left"><div class="page-title">Портфолио</div><div class="page-sub">Мои проекты — ${projects.length}</div></div>${materialsButton ? `<div class="page-actions">${materialsButton}</div>` : ''}</div>${projects.length ? `<div class="feed">${projects.map((project, index) => cardHTML(project, index)).join('')}</div>` : '<div class="empty">Пока нет опубликованных проектов.</div>'}`;
 }
 
 /* ============ SHARE MATERIALS ============ */
@@ -2230,8 +2234,8 @@ function confirmDeletePost(id) {
 /* ============ POST VIEW ============ */
 function openPost(id) {
   stopAllPreviews();
-  state.postReturnPage = state.page === 'home' ? 'home' : 'posts-admin';
-  state.postReturnScroll = state.postReturnPage === 'home' ? window.scrollY : 0;
+  state.postReturnPage = ['home', 'gallery'].includes(state.page) ? state.page : 'posts-admin';
+  state.postReturnScroll = window.scrollY;
   state.currentPost = state.posts.find(p => String(p.id) === String(id));
   if (!state.currentPost) return;
   go('post');
@@ -2239,7 +2243,7 @@ function openPost(id) {
 function returnFromPost() {
   const page = state.postReturnPage || 'home';
   state.page = page; render();
-  requestAnimationFrame(() => window.scrollTo({ top: page === 'home' ? state.postReturnScroll : 0, behavior: 'auto' }));
+  requestAnimationFrame(() => window.scrollTo({ top: ['home', 'gallery', 'posts-admin'].includes(page) ? state.postReturnScroll : 0, behavior: 'auto' }));
 }
 function viewPost() {
   const p = state.currentPost || state.posts[0];
