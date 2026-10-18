@@ -20,7 +20,7 @@ const IDEA_STATUS_LABELS = { conceived: 'Задумана', exploring: 'Иссл
 const CONTACT_KIND_LABELS = { email: 'Почта', phone: 'Телефон', link: 'Ссылка', social: 'Соцсеть', project: 'Проект' };
 
 // Состояние сцен живёт между перерисовками render().
-const sx = { folderOpen: false, yaw: 0, pitch: -8, zoom: 1, idea: '', now: '', principle: '', event: '', eventReturnY: 0, eventOpener: null, cleanup: null, menuOpen: false };
+const sx = { yaw: 0, pitch: -8, zoom: 1, idea: '', now: '', principle: '', event: '', eventReturnY: 0, eventOpener: null, cleanup: null, menuOpen: false };
 
 const sxReduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sxLite = () => sxReduced() || (navigator.connection && navigator.connection.saveData) || (navigator.hardwareConcurrency || 8) <= 4;
@@ -171,80 +171,36 @@ function siteSticker(st, i) {
   const inner = st.image ? `<img src="${escapeHtml(st.image)}" alt="" loading="lazy" decoding="async">` : `<span>${escapeHtml(st.emoji)}</span>`;
   return `<span class="sx-sticker sx-sticker-${i}" aria-hidden="true">${inner}</span>`;
 }
+// Форма передней стенки папки: вкладка слева и плавный спуск к правой части.
+const SITE_FOLDER_FRONT = 'M0 44A44 44 0 0 1 44 0H236C262 0 270 50 300 50H556A44 44 0 0 1 600 94V426A44 44 0 0 1 556 470H44A44 44 0 0 1 0 426Z';
+function siteFolder(d, covers, total) {
+  const stickers = (d.projects.stickers || []).slice(0, 4);
+  const count = `${total} ${plural(total, 'проект', 'проекта', 'проектов')}`;
+  return `<button class="sx-folder" type="button" onclick="go('gallery')" aria-label="Мои проекты: ${count}. Открыть все проекты">
+    <span class="sx-folder-art" aria-hidden="true">
+      <span class="sx-folder-photos">${covers.map((c, i) => `<span class="sx-folder-photo sx-folder-photo-${covers.length === 1 ? 1 : i}"><img src="${escapeHtml(c.url)}" alt="" loading="lazy" decoding="async"></span>`).join('')}</span>
+      <span class="sx-folder-front">
+        <svg class="sx-folder-shape" viewBox="0 0 600 470" preserveAspectRatio="none"><defs><linearGradient id="sx-folder-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdfdfd"/><stop offset="1" stop-color="#f0f0f2"/></linearGradient></defs><path d="${SITE_FOLDER_FRONT}" fill="url(#sx-folder-fill)" stroke="rgba(17,24,39,0.06)" stroke-width="1.5"/></svg>
+        ${stickers.map(siteSticker).join('')}
+        <span class="sx-folder-lines"></span>
+      </span>
+    </span>
+    <span class="sx-folder-title">Мои проекты</span>
+    <span class="sx-folder-count">${count}</span>
+  </button>`;
+}
 function siteProjects(d) {
   const { main, others, total } = siteFeaturedProjects(d.projects);
   if (!main && !others.length) return '';
-  const picked = [main, ...others].filter(Boolean);
-  const head = `<header class="sx-head sx-reveal"><p class="sx-eyebrow">Избранное</p><h2 id="sx-projects-title">Избранные проекты</h2></header>`;
-  const more = `<button class="sx-pill" type="button" onclick="go('gallery')"><span>Все проекты${total ? ` · ${total}` : ''}</span><span class="sx-pill-icon" aria-hidden="true">→</span></button>`;
-  if (!sx.folderOpen) {
-    const covers = picked.map(p => projectCover(p)).filter(Boolean).slice(0, 3);
-    const stickers = (d.projects.stickers || []).slice(0, 4);
-    return `<section class="sx-section sx-projects" id="site-projects" data-sx-section="projects" aria-labelledby="sx-projects-title">
-      ${head}
-      <div class="sx-folder-stage sx-reveal">
-        <button class="sx-folder" id="sx-folder" type="button" aria-expanded="false" onclick="siteToggleFolder(true)" aria-label="Открыть папку «Мои проекты»: ${total} ${plural(total, 'проект', 'проекта', 'проектов')}">
-          <span class="sx-folder-back" aria-hidden="true"></span>
-          <span class="sx-folder-photos" aria-hidden="true">${covers.map((c, i) => `<span class="sx-folder-photo sx-folder-photo-${covers.length === 1 ? 1 : i}"><img src="${escapeHtml(c.url)}" alt="" decoding="async"></span>`).join('')}</span>
-          <span class="sx-folder-front" aria-hidden="true">${stickers.map(siteSticker).join('')}<span class="sx-folder-lines"></span><span class="sx-folder-go">↗</span></span>
-        </button>
-        <p class="sx-folder-title">Мои проекты</p>
-        <p class="sx-folder-count">${total} ${plural(total, 'проект', 'проекта', 'проектов')}</p>
-        <p class="sx-folder-hint">Нажмите, чтобы открыть</p>
-      </div>
-    </section>`;
-  }
-  return `<section class="sx-section sx-projects is-open" id="site-projects" data-sx-section="projects" aria-labelledby="sx-projects-title">
-    ${head}
-    <div class="sx-proj-grid ${others.length ? '' : 'single'}" id="sx-proj-grid">
-      ${main ? `<div class="sx-proj-main sx-fly">${cardHTML(main, 0)}</div>` : ''}
-      ${others.length ? `<div class="sx-proj-side">${others.map((p, i) => `<div class="sx-fly">${cardHTML(p, i + 1)}</div>`).join('')}</div>` : ''}
+  const covers = [main, ...others].filter(Boolean).map(p => projectCover(p)).filter(Boolean).slice(0, 3);
+  return `<section class="sx-section sx-projects" id="site-projects" data-sx-section="projects" aria-labelledby="sx-projects-title">
+    <header class="sx-head sx-reveal"><p class="sx-eyebrow">Избранное</p><h2 id="sx-projects-title">Избранные проекты</h2></header>
+    <div class="sx-proj-grid ${others.length ? '' : 'single'}">
+      ${main ? `<div class="sx-proj-main sx-reveal">${cardHTML(main, 0)}</div>` : ''}
+      ${others.length ? `<div class="sx-proj-side">${others.map((p, i) => `<div class="sx-reveal" style="--d:${i}">${cardHTML(p, i + 1)}</div>`).join('')}</div>` : ''}
     </div>
-    <div class="sx-proj-more"><button class="sx-pill sx-pill-ghost" id="sx-folder-close" type="button" aria-expanded="true" onclick="siteToggleFolder(false)"><span class="sx-pill-icon" aria-hidden="true">←</span><span>Свернуть в папку</span></button>${more}</div>
+    <div class="sx-proj-more sx-reveal">${siteFolder(d, covers, total)}</div>
   </section>`;
-}
-
-// Папка раскрывается: карточки вылетают из неё на свои места (FLIP), при закрытии — собираются обратно.
-function siteToggleFolder(open) {
-  const from = document.getElementById('sx-folder')?.getBoundingClientRect();
-  const animate = !sxReduced() && typeof Element.prototype.animate === 'function';
-  const swap = () => {
-    sx.folderOpen = open;
-    const fresh = siteRerenderSection('projects');
-    if (!fresh) return null;
-    fresh.querySelector(open ? '#sx-folder-close' : '#sx-folder')?.focus({ preventScroll: true });
-    return fresh;
-  };
-  if (open) {
-    const fresh = swap();
-    if (!fresh || !animate || !from) return;
-    fresh.querySelectorAll('.sx-fly').forEach((el, i) => {
-      const r = el.getBoundingClientRect();
-      const dx = from.left + from.width / 2 - (r.left + r.width / 2), dy = from.top + from.height / 2 - (r.top + r.height / 2);
-      const k = Math.min(0.5, from.width / r.width * 0.6);
-      el.animate([
-        { transform: `translate(${dx}px, ${dy}px) scale(${k}) rotate(${(i - 1) * 6}deg)`, opacity: 0 },
-        { opacity: 1, offset: 0.25 },
-        { transform: 'none', opacity: 1 },
-      ], { duration: 720, delay: i * 60, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'backwards' });
-    });
-  } else {
-    const grid = document.getElementById('sx-proj-grid');
-    const section = document.getElementById('site-projects');
-    if (!animate || !grid) { swap(); return; }
-    const target = grid.getBoundingClientRect();
-    const cx = target.left + target.width / 2, cy = target.top + Math.min(target.height, 360) / 2;
-    const flies = [...grid.querySelectorAll('.sx-fly')];
-    const runs = flies.map((el, i) => {
-      const r = el.getBoundingClientRect();
-      return el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${cx - (r.left + r.width / 2)}px, ${cy - (r.top + r.height / 2)}px) scale(0.3)`, opacity: 0 }], { duration: 420, delay: (flies.length - 1 - i) * 40, easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' }).finished;
-    });
-    Promise.all(runs).then(() => {
-      const fresh = swap();
-      fresh?.querySelector('.sx-folder')?.animate([{ transform: 'scale(0.92)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 500, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
-      if (section) fresh?.scrollIntoView({ behavior: 'auto', block: 'nearest' });
-    });
-  }
 }
 
 function siteAbout(d) {
@@ -420,7 +376,7 @@ function siteToggleMenu() {
 // Перерисовываем только саму секцию, чтобы не терять положение страницы.
 function siteRerenderSection(id) {
   const d = siteData();
-  const builders = { projects: () => siteProjects(d), story: () => siteStory(d), ideas: () => siteIdeas(d), now: () => siteField('now', d.now, 'Чем я сейчас живу', 'Сейчас', 'now', siteNowMeta), principles: () => siteField('principle', d.principles, 'Мои принципы и взгляды', 'Опоры', 'principles', () => '') };
+  const builders = { story: () => siteStory(d), ideas: () => siteIdeas(d), now: () => siteField('now', d.now, 'Чем я сейчас живу', 'Сейчас', 'now', siteNowMeta), principles: () => siteField('principle', d.principles, 'Мои принципы и взгляды', 'Опоры', 'principles', () => '') };
   const old = document.getElementById('site-' + id);
   if (!old || !builders[id]) return null;
   const wrap = document.createElement('div');
