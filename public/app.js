@@ -122,7 +122,11 @@ const state = {
     { id: 2, login: 'ivan_p', status: 'Пользователь' },
     { id: 3, login: 'maria_k', status: 'Пользователь' },
   ],
-  profile: { name: 'Иван Иванов', bio: 'Дизайнер и разработчик интерфейсов' }
+  profile: { name: 'Иван Иванов', bio: 'Дизайнер и разработчик интерфейсов' },
+  siteContent: {},
+  siteEditorSection: 'intro',
+  sitePreviewDevice: 'desktop',
+  siteContentOpen: {},
 };
 
 let hoverTimers = {};
@@ -154,6 +158,7 @@ function dataKey() {
     compliments: state.compliments,
     advice: state.advice,
     profile: state.profile,
+    siteContent: state.siteContent,
     books: state.books,
     watchedVideos: state.watchedVideos,
     listenedMusic: state.listenedMusic,
@@ -175,7 +180,13 @@ function queueSync() {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: key,
-    }).catch(() => {});
+    }).then(response => {
+      if (!response.ok) throw new Error('save failed');
+      if (state.page === 'site-editor') { const indicator=document.getElementById('site-save-state'); if(indicator){indicator.textContent='Черновик сохранён';indicator.classList.remove('saving');} }
+    }).catch(() => {
+      if (lastSynced === key) lastSynced = null;
+      if (state.page === 'site-editor') { const indicator=document.getElementById('site-save-state'); if(indicator){indicator.textContent='Не удалось сохранить черновик';indicator.classList.add('saving');} }
+    });
   }, 250);
 }
 
@@ -218,6 +229,7 @@ async function refreshData() {
   state.posts = Array.isArray(data.posts) ? data.posts : [];
   state.users = Array.isArray(data.users) ? data.users : [];
   state.profile = (data.profile && typeof data.profile === 'object') ? data.profile : { name: '', bio: '' };
+  state.siteContent = normalizeSiteContent(data.siteContent || data.publicAuthor?.siteContent || {});
   state.books = Array.isArray(data.books) ? data.books : [];
   state.watchedVideos = Array.isArray(data.watchedVideos) ? data.watchedVideos : [];
   state.listenedMusic = Array.isArray(data.listenedMusic) ? data.listenedMusic : [];
@@ -292,6 +304,7 @@ function render() {
     </div>
   `;
   if (state.page === 'post') initViewer();
+  if (state.page === 'home') initPublicLanding();
   syncShareCountdown();
 }
 
@@ -381,16 +394,18 @@ function renderGuestViewSwitch() {
 
 function renderPage() {
   const views = {
-    home: viewHome, post: viewPost, login: viewLogin,
+    home: viewHome, projects: viewProjects, post: viewPost, login: viewLogin,
     dashboard: viewDashboard, tasks: viewTasks, task: viewTask,
     'posts-admin': viewPostsAdmin,
     perception: viewPerception, characters: viewCharacters,
     users: viewUsers, profile: viewProfile, 'author-profile': viewAuthorProfile, materials: viewShareMaterials,
+    'site-editor': viewSiteEditor,
   };
   return (views[state.page] || viewHome)();
 }
 
 function go(page) {
+  if (page === 'site-editor' && state.user !== 'admin') return;
   stopAllPreviews(); state.page = page; render(); window.scrollTo(0, 0);
   if (page === 'materials') loadShareItems();
 }
@@ -452,12 +467,12 @@ function cardHTML(p, idx = 0) {
   const n = photos.length;
   const slides = n === 0
     ? `<div class="card-slide active"><span class="card-slide-label">${escapeHtml(p.title)}</span></div>`
-    : photos.map((ph, i) => `<div class="card-slide ${i===0?'active':''}">${ph.url ? `<img ${i===0 ? `src="${escapeHtml(ph.url)}"` : `data-src="${escapeHtml(ph.url)}"`} alt="" loading="lazy" decoding="async">` : `<span class="card-slide-label">Фото ${String(i+1).padStart(2,'0')}</span>`}</div>`).join('');
+    : photos.map((ph, i) => `<div class="card-slide ${i===0?'active':''}">${ph.url ? `<img ${i===0 ? `src="${escapeHtml(ph.url)}"` : `data-src="${escapeHtml(ph.url)}"`} alt="${escapeHtml(p.title)} — фото ${i+1}" loading="lazy" decoding="async">` : `<span class="card-slide-label">Фото ${String(i+1).padStart(2,'0')}</span>`}</div>`).join('');
   const bars = Array.from({length: Math.max(n, 1)}).map((_, i) =>
     `<span ${i===0?'class="active"':''}><i></i></span>`
   ).join('');
   return `
-    <div class="card" style="animation-delay:${Math.min(idx, 8) * 24}ms" onmouseenter="startPreview(${p.id})" onmouseleave="stopPreview(${p.id})" onclick="openPost(${p.id})" data-post="${p.id}" data-project-id="${escapeHtml(p.id)}">
+    <div class="card" role="link" tabindex="0" aria-label="Открыть проект: ${escapeHtml(p.title)}" onkeydown="if((event.key==='Enter'||event.key===' ')&&!event.target.closest('button,a')){event.preventDefault();openPost(${p.id})}" style="animation-delay:${Math.min(idx, 8) * 24}ms" onmouseenter="startPreview(${p.id})" onmouseleave="stopPreview(${p.id})" onclick="if(!event.target.closest('button,a'))openPost(${p.id})" data-post="${p.id}" data-project-id="${escapeHtml(p.id)}">
       <div class="card-preview">
         <div class="card-progress">${bars}</div>
         ${slides}
@@ -465,13 +480,14 @@ function cardHTML(p, idx = 0) {
       </div>
       <div class="card-body">
         ${renderAuthorLink(p.author)}
-        <div class="card-title">${p.title}</div>
-        <div class="card-desc">${p.desc}</div>
+        <div class="card-title">${escapeHtml(p.title)}</div>
+        <div class="card-desc">${escapeHtml(p.desc)}</div>
       </div>
     </div>
   `;
 }
 function startPreview(postId) {
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   stopPreview(postId);
   const card = document.querySelector(`.card[data-post="${postId}"]`);
   if (!card) return;
@@ -525,11 +541,124 @@ function projectGalleryPhotos(project) {
   const cover = projectCover(project);
   return cover && !photos.some(photo => photo && photo.url === cover.url) ? [cover, ...photos] : photos;
 }
-function viewHome() {
-  const projects = orderedProjects(state.posts.filter(project => project.visible));
-  const materialsButton = viewRole() === 'guest' ? `<button class="btn btn-ghost" type="button" onclick="go('materials')">${IC.chain} Обмен материалами</button>` : '';
-  return `<div class="page-head"><div class="page-head-left"><div class="page-title">Портфолио</div><div class="page-sub">Мои проекты — ${projects.length}</div></div>${materialsButton ? `<div class="page-actions">${materialsButton}</div>` : ''}</div>${projects.length ? `<div class="feed">${projects.map((project, index) => cardHTML(project, index)).join('')}</div>` : '<div class="empty">Пока нет опубликованных проектов.</div>'}`;
+const SITE_CONTENT_SECTIONS = {
+  intro: { title: 'Главная сцена', collection: false },
+  phrases: { title: 'Обо мне в нескольких словах', collection: true, singular: 'фразу' },
+  story: { title: 'Моя история', collection: true, singular: 'событие' },
+  ideas: { title: 'Мир моих идей', collection: true, singular: 'идею' },
+  current: { title: 'Чем я сейчас живу', collection: true, singular: 'занятие' },
+  principles: { title: 'Мои принципы и взгляды', collection: true, singular: 'принцип' },
+  contacts: { title: 'Контакты', collection: false },
+  projects: { title: 'Избранные проекты', collection: false },
+};
+function normalizeSiteContent(value = {}) {
+  const itemList = key => Array.isArray(value[key]) ? value[key].filter(item => item && typeof item === 'object').map((item,index) => ({
+    ...item, id: String(item.id || `${key}-${index + 1}`), status: ['draft','published','hidden'].includes(item.status) ? item.status : 'draft',
+  })) : [];
+  const intro = value.intro && typeof value.intro === 'object' ? value.intro : {};
+  const contacts = value.contacts && typeof value.contacts === 'object' ? value.contacts : {};
+  return {
+    intro: { kicker: String(intro.kicker || ''), lead: String(intro.lead || ''), keywords: Array.isArray(intro.keywords) ? intro.keywords.map(String).filter(Boolean) : [] },
+    introPublished: value.introPublished && typeof value.introPublished === 'object' ? value.introPublished : null,
+    phrases: itemList('phrases'), story: itemList('story'), ideas: itemList('ideas'), current: itemList('current'), principles: itemList('principles'),
+    contacts: { heading: String(contacts.heading || ''), text: String(contacts.text || ''), email: String(contacts.email || ''), links: Array.isArray(contacts.links) ? contacts.links.filter(link => link && typeof link === 'object').map(link => ({ label: String(link.label || ''), url: String(link.url || '') })) : [] },
+    contactsPublished: value.contactsPublished && typeof value.contactsPublished === 'object' ? value.contactsPublished : null,
+    featuredProjectIds: Array.isArray(value.featuredProjectIds) ? value.featuredProjectIds.map(String) : [],
+    featuredProjectIdsPublished: Array.isArray(value.featuredProjectIdsPublished) ? value.featuredProjectIdsPublished.map(String) : null,
+    versions: Array.isArray(value.versions) ? value.versions.slice(-20) : [],
+  };
 }
+function publicSiteItems(key, showDrafts = false) {
+  const items = state.siteContent?.[key] || [];
+  return orderedProjects(items).filter(item => showDrafts || item.status === 'published');
+}
+function siteSafeImage(value) {
+  const url = String(value || '').trim();
+  if (/^\/uploads\/[\w./%-]+$/i.test(url)) return url;
+  return safeExternalUrl(url);
+}
+function siteNavItems(content, projects, showDrafts = false) {
+  const sections = [['hero','Главная'],['projects','Проекты'],['phrases','Обо мне'],['story','История'],['ideas','Идеи'],['current','Сейчас'],['principles','Принципы'],['contacts','Контакты']];
+  return sections.filter(([key]) => key === 'hero' || key === 'projects' && projects.length || key === 'phrases' && publicSiteItems('phrases',showDrafts).length || key === 'story' && publicSiteItems('story',showDrafts).length || key === 'ideas' && publicSiteItems('ideas',showDrafts).length || key === 'current' && publicSiteItems('current',showDrafts).length || key === 'principles' && publicSiteItems('principles',showDrafts).length || key === 'contacts' && (content.contacts.heading || content.contacts.text || content.contacts.email || content.contacts.links.length)).map(([key,label]) => `<a href="#${key}" onclick="scrollPortfolioTo('${key}',event)">${label}</a>`).join('');
+}
+function renderPortfolioScene(key, title, items, showDrafts = false) {
+  const selected = state.siteContentOpen[key];
+  const selectedItem = items.find(item => item.id === selected);
+  const nodes = items.map((item,index) => `<button class="scene-node ${selected === item.id ? 'selected' : ''}" type="button" style="--node-angle:${index * 360 / Math.max(items.length,1)}deg;--node-depth:${Math.min(188,126 + (index % 3) * 19)}px" onclick="selectPortfolioNode('${key}','${escapeHtml(item.id)}')" aria-pressed="${selected === item.id}" aria-label="Открыть: ${escapeHtml(item.title || title)}"><span class="scene-node-object">${siteSafeImage(item.image) ? `<img src="${escapeHtml(siteSafeImage(item.image))}" alt="" loading="lazy">` : `<span class="scene-shape shape-${index % 4}" aria-hidden="true"></span>`}</span><span>${escapeHtml(item.title || title)}</span></button>`).join('');
+  return `<section class="portfolio-section portfolio-scene-section reveal-section" id="${key}"><div class="portfolio-section-heading"><span class="portfolio-kicker">${String(items.length).padStart(2,'0')} / ${escapeHtml(key === 'ideas' ? 'ЗАМЫСЛЫ' : key === 'current' ? 'СЕЙЧАС' : 'ЦЕННОСТИ')}</span><h2>${escapeHtml(title)}</h2></div><div class="portfolio-scene-wrap"><div class="portfolio-scene" data-portfolio-scene="${key}" role="group" aria-label="Интерактивная сцена: ${escapeHtml(title)}" onpointerdown="beginPortfolioOrbit(event)" onpointermove="movePortfolioOrbit(event)" onpointerup="endPortfolioOrbit(event)" onpointercancel="endPortfolioOrbit(event)" onwheel="zoomPortfolioOrbit(event)"><div class="scene-orbit-field"><div class="scene-central-object" aria-hidden="true"><i></i><b></b><span></span></div><div class="scene-orbit-ring ring-one"></div><div class="scene-orbit-ring ring-two"></div>${nodes}</div></div><div class="scene-controls" aria-label="Управление сценой"><button type="button" onclick="adjustPortfolioZoom('${key}',-0.12)" aria-label="Уменьшить масштаб">−</button><button type="button" onclick="resetPortfolioOrbit('${key}')" aria-label="Сбросить обзор">Сбросить обзор</button><button type="button" onclick="adjustPortfolioZoom('${key}',0.12)" aria-label="Увеличить масштаб">＋</button><span>Перетаскивайте сцену мышью или пальцем</span></div>${selectedItem ? `<article class="scene-detail reveal-section" tabindex="-1"><button class="scene-detail-close" type="button" onclick="selectPortfolioNode('${key}','')" aria-label="Закрыть подробности">×</button>${siteSafeImage(selectedItem.image) ? `<img class="scene-detail-image" src="${escapeHtml(siteSafeImage(selectedItem.image))}" alt="${escapeHtml(selectedItem.title || '')}">` : ''}<div><span class="portfolio-kicker">${escapeHtml(selectedItem.category || title)}</span><h3>${escapeHtml(selectedItem.title || '')}</h3>${selectedItem.summary ? `<p class="scene-detail-summary">${escapeHtml(selectedItem.summary)}</p>` : ''}${selectedItem.body ? `<div class="scene-detail-body">${escapeHtml(selectedItem.body).replace(/\n/g,'<br>')}</div>` : ''}${selectedItem.status && showDrafts ? `<small class="editor-status-label">${selectedItem.status === 'published' ? 'Опубликовано' : selectedItem.status === 'hidden' ? 'Скрыто' : 'Черновик'}</small>` : ''}</div></article>` : ''}</div></section>`;
+}
+function renderPortfolioSections(showDrafts = false, preview = false) {
+  const savedContent = normalizeSiteContent(state.siteContent);
+  const content = showDrafts ? savedContent : {
+    ...savedContent,
+    intro: { kicker: String(savedContent.introPublished?.kicker||''), lead: String(savedContent.introPublished?.lead||''), keywords: Array.isArray(savedContent.introPublished?.keywords)?savedContent.introPublished.keywords:[] },
+    contacts: savedContent.contactsPublished ? { heading:String(savedContent.contactsPublished.heading||''),text:String(savedContent.contactsPublished.text||''),email:String(savedContent.contactsPublished.email||''),links:Array.isArray(savedContent.contactsPublished.links)?savedContent.contactsPublished.links:[] } : { heading:'',text:'',email:'',links:[] },
+    featuredProjectIds: savedContent.featuredProjectIdsPublished || [],
+  };
+  const projects = orderedProjects(state.posts.filter(project => project.visible));
+  const author = getPublicAuthor();
+  const featuredIds = content.featuredProjectIds.length ? content.featuredProjectIds : projects.slice(0,4).map(project => String(project.id));
+  const featured = featuredIds.map(id => projects.find(project => String(project.id) === id)).filter(Boolean).slice(0,5);
+  const materialsButton = viewRole() === 'guest' && !preview ? `<button class="portfolio-materials-link" type="button" onclick="go('materials')">${IC.chain}<span>Обмен материалами</span></button>` : '';
+  const editorButton = state.user === 'admin' && !preview ? `<button class="portfolio-editor-link" type="button" onclick="go('site-editor')">Редактор сайта</button>` : '';
+  const heroImage = siteSafeImage(author.photo);
+  const firstVisitHint = !preview && canShowPortfolioHint() ? `<button class="portfolio-scroll-hint" id="portfolio-scroll-hint" type="button" onclick="scrollPortfolioTo('projects')"><span>Прокрутите, чтобы исследовать</span><i aria-hidden="true">↓</i></button>` : '';
+  const projectsSection = projects.length ? `<section class="portfolio-section portfolio-projects-section reveal-section" id="projects"><div class="portfolio-section-heading"><span class="portfolio-kicker">ИЗБРАННЫЕ РАБОТЫ</span><div class="portfolio-project-title-row"><h2>Проекты</h2><button type="button" class="portfolio-all-projects" onclick="go('projects')">Все проекты <span aria-hidden="true">↗</span></button></div><p>Работы из портфолио — открыть проект и фотографии можно по карточке.</p></div>${featured.length ? `<div class="portfolio-featured-grid">${featured.map((project,index)=>`<div class="portfolio-featured-card ${index===0?'featured-main':''}">${cardHTML(project,index)}</div>`).join('')}</div>` : ''}</section>` : '';
+  const phrases = publicSiteItems('phrases',showDrafts);
+  const phraseSection = phrases.length ? `<section class="portfolio-section portfolio-phrases-section reveal-section" id="phrases"><span class="portfolio-kicker">ОБО МНЕ</span><h2>В нескольких словах</h2><div class="portfolio-phrases">${phrases.map((item,index)=>`<p class="portfolio-phrase" style="--phrase-index:${index}">${escapeHtml(item.title || item.text || '')}</p>`).join('')}</div></section>` : '';
+  const events = publicSiteItems('story',showDrafts).slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+  const storySection = events.length ? `<section class="portfolio-section portfolio-story-section reveal-section" id="story"><div class="portfolio-section-heading"><span class="portfolio-kicker">ПУТЬ</span><h2>Моя история</h2><p>События расположены по датам; нажми, чтобы открыть подробный рассказ.</p></div><div class="portfolio-timeline">${events.map((item,index)=>{const open=state.siteContentOpen.story===item.id;const image=siteSafeImage(item.image);return `<article class="timeline-event ${index%2?'timeline-right':'timeline-left'} ${open?'is-open':''} reveal-section"><div class="timeline-marker" aria-hidden="true"></div><div class="timeline-card">${image?`<button class="timeline-image-button" type="button" onclick="togglePortfolioStory('${escapeHtml(item.id)}')" aria-label="Открыть событие: ${escapeHtml(item.title||'')}"><img src="${escapeHtml(image)}" alt="${escapeHtml(item.title||'Фотография события')}" loading="lazy"></button>`:''}<span class="portfolio-kicker">${escapeHtml(formatPortfolioDate(item.date))}</span><h3>${escapeHtml(item.title||'')}</h3>${item.summary?`<p>${escapeHtml(item.summary)}</p>`:''}<button class="timeline-more" type="button" aria-expanded="${open}" onclick="togglePortfolioStory('${escapeHtml(item.id)}')">${open?'Свернуть рассказ':'Читать историю'} <span aria-hidden="true">${open?'−':'＋'}</span></button>${open?`<div class="timeline-full-story"><div>${escapeHtml(item.body||'').replace(/\n/g,'<br>')}</div>${Array.isArray(item.photos)&&item.photos.length?`<div class="timeline-photo-strip">${item.photos.map((photo,i)=>{const url=siteSafeImage(photo.url||photo);return url?`<img src="${escapeHtml(url)}" alt="${escapeHtml(photo.alt||`${item.title||'Событие'} — фото ${i+1}`)}" loading="lazy">`:''}).join('')}</div>`:''}</div>`:''}</div></article>`}).join('')}</div></section>` : '';
+  const ideas = publicSiteItems('ideas',showDrafts);
+  const current = publicSiteItems('current',showDrafts);
+  const principles = publicSiteItems('principles',showDrafts);
+  const ideaSection = ideas.length ? renderPortfolioScene('ideas','Мир моих идей',ideas,showDrafts) : '';
+  const currentSection = current.length ? renderPortfolioScene('current','Чем я сейчас живу',current,showDrafts) : '';
+  const principleSection = principles.length ? renderPortfolioScene('principles','Мои принципы и взгляды',principles,showDrafts) : '';
+  const contacts = content.contacts;
+  const links = contacts.links.map(link=>({ label:link.label.trim(), url:safeExternalUrl(link.url) })).filter(link=>link.url);
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contacts.email) ? contacts.email : '';
+  const contactSection = contacts.heading||contacts.text||email||links.length ? `<section class="portfolio-section portfolio-contact-section reveal-section" id="contacts"><div class="portfolio-contact-copy"><span class="portfolio-kicker">НА СВЯЗИ</span><h2>${escapeHtml(contacts.heading||'Контакты')}</h2>${contacts.text?`<p>${escapeHtml(contacts.text)}</p>`:''}${email?`<a class="portfolio-email" href="mailto:${escapeHtml(email)}">${escapeHtml(email)} <span aria-hidden="true">↗</span></a>`:''}${links.length?`<div class="portfolio-contact-links">${links.map(link=>`<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label||shareLinkLabel(link.url))} ↗</a>`).join('')}</div>`:''}</div>${heroImage?`<div class="portfolio-contact-portrait"><img src="${escapeHtml(heroImage)}" alt="${escapeHtml(author.name||author.login)}" loading="lazy" style="${profilePhotoImageStyle(author)}"></div>`:''}</section>` : '';
+  return `<div class="public-portfolio ${preview?'portfolio-preview':''}" ${preview?'aria-label="Предпросмотр публичной страницы"':''}><nav class="portfolio-nav" aria-label="Навигация портфолио"><a class="portfolio-nav-mark" href="#hero" onclick="scrollPortfolioTo('hero',event)" aria-label="В начало">${escapeHtml((author.name||author.login||'P').trim().charAt(0).toUpperCase())}</a><div class="portfolio-nav-links">${siteNavItems(content,projects,showDrafts)}</div><div class="portfolio-nav-actions">${materialsButton}${editorButton}</div></nav><main class="portfolio-main"><section class="portfolio-hero" id="hero"><div class="portfolio-hero-copy"><span class="portfolio-kicker">${escapeHtml(content.intro.kicker||'ПОРТФОЛИО')}</span><h1>${escapeHtml(author.name||author.login||'Портфолио')}</h1>${content.intro.lead||author.bio?`<p class="portfolio-hero-lead">${escapeHtml(content.intro.lead||author.bio)}</p>`:''}${content.intro.keywords.length?`<ul class="portfolio-keywords">${content.intro.keywords.map(word=>`<li>${escapeHtml(word)}</li>`).join('')}</ul>`:''}${firstVisitHint}</div>${heroImage?`<figure class="portfolio-hero-portrait" data-portfolio-parallax><img src="${escapeHtml(heroImage)}" alt="Портрет ${escapeHtml(author.name||author.login)}" style="${profilePhotoImageStyle(author)}"></figure>`:''}</section>${projectsSection}${phraseSection}${storySection}${ideaSection}${currentSection}${principleSection}${contactSection}<footer class="portfolio-footer"><span>${escapeHtml(author.name||author.login||'')}</span><button type="button" onclick="scrollPortfolioTo('hero')">В начало ↑</button></footer></main></div>`;
+}
+function viewHome() { return renderPortfolioSections(false, false); }
+function viewProjects() {
+  const projects = orderedProjects(state.posts.filter(project => project.visible));
+  const author=getPublicAuthor();
+  const materialsButton=viewRole()==='guest'?`<button class="portfolio-materials-link" type="button" onclick="go('materials')">${IC.chain}<span>Обмен материалами</span></button>`:'';
+  const editorButton=state.user==='admin'?`<button class="portfolio-editor-link" type="button" onclick="go('site-editor')">Редактор сайта</button>`:'';
+  return `<div class="public-portfolio portfolio-all-projects-page"><nav class="portfolio-nav" aria-label="Навигация портфолио"><button class="portfolio-nav-mark" type="button" onclick="go('home')" aria-label="На главную">${escapeHtml((author.name||author.login||'P').trim().charAt(0).toUpperCase())}</button><div class="portfolio-nav-links"><a href="#all-projects" aria-current="page">Проекты</a></div><div class="portfolio-nav-actions">${materialsButton}${editorButton}</div></nav><main class="portfolio-main portfolio-gallery-page"><header class="portfolio-gallery-heading"><button class="breadcrumb" type="button" onclick="go('home')">← Публичная страница</button><span class="portfolio-kicker">ПОРТФОЛИО · ${projects.length} ${projects.length===1?'ПРОЕКТ':projects.length<5?'ПРОЕКТА':'ПРОЕКТОВ'}</span><h1 id="all-projects">Все проекты</h1></header>${projects.length?`<div class="feed">${projects.map((project,index)=>cardHTML(project,index)).join('')}</div>`:'<div class="empty">Пока нет опубликованных проектов.</div>'}</main></div>`;
+}
+function canShowPortfolioHint() {
+  try { if (localStorage.getItem('portfolio-hint-seen')) return false; localStorage.setItem('portfolio-hint-seen','1'); return true; } catch { return false; }
+}
+let portfolioRevealObserver = null;
+let portfolioScrollHandler = null;
+let portfolioScrollFrame = 0;
+function initPublicLanding() {
+  if(portfolioRevealObserver)portfolioRevealObserver.disconnect();
+  if(portfolioScrollHandler)window.removeEventListener('scroll',portfolioScrollHandler);
+  const hint = document.getElementById('portfolio-scroll-hint');
+  const reveal = document.querySelectorAll('.reveal-section');
+  if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    portfolioRevealObserver = new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add('is-visible');portfolioRevealObserver.unobserve(entry.target)}}),{threshold:.12,rootMargin:'0px 0px -6% 0px'});
+    reveal.forEach(element=>portfolioRevealObserver.observe(element));
+  } else reveal.forEach(element=>element.classList.add('is-visible'));
+  const hero = document.querySelector('.portfolio-hero');
+  if (hero && matchMedia('(hover:hover) and (pointer:fine)').matches) hero.addEventListener('pointermove',event=>{const rect=hero.getBoundingClientRect();const x=((event.clientX-rect.left)/rect.width-.5)*10;const y=((event.clientY-rect.top)/rect.height-.5)*8;hero.style.setProperty('--pointer-x',`${x}px`);hero.style.setProperty('--pointer-y',`${y}px`);hero.style.setProperty('--hero-copy-x',`${-x*.5}px`);hero.style.setProperty('--hero-copy-pointer-y',`${-y*.5}px`)});
+  portfolioScrollHandler=()=>{if(portfolioScrollFrame)return;portfolioScrollFrame=requestAnimationFrame(()=>{portfolioScrollFrame=0;if(hint&&window.scrollY>28)hint.classList.add('is-hidden');if(hero){const rect=hero.getBoundingClientRect();const progress=Math.max(0,Math.min(1,-rect.top/Math.max(1,rect.height)));hero.style.setProperty('--hero-scroll-y',`${progress* -38}px`);hero.style.setProperty('--hero-copy-scroll-y',`${progress* 22}px`);hero.style.setProperty('--hero-opacity',String(1-progress*.24));}})};
+  window.addEventListener('scroll',portfolioScrollHandler,{passive:true});
+}
+function scrollPortfolioTo(id,event) { if(event) event.preventDefault(); document.getElementById(id)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'}); }
+function formatPortfolioDate(value) { if(!value)return ''; const date=new Date(`${value}T00:00:00`); return Number.isNaN(date.getTime())?String(value):new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric'}).format(date); }
+function togglePortfolioStory(id) { state.siteContentOpen.story=state.siteContentOpen.story===id?'':id; const y=window.scrollY; render(); window.scrollTo({top:y,behavior:'auto'}); }
+function selectPortfolioNode(key,id) { state.siteContentOpen[key]=state.siteContentOpen[key]===id?'':id; const y=window.scrollY; render(); window.scrollTo({top:y,behavior:'auto'}); document.querySelector(`[data-portfolio-scene="${key}"] .scene-detail`)?.focus({preventScroll:true}); }
+let portfolioOrbitDrag = null;
+function beginPortfolioOrbit(event) { if(event.target.closest('button')) return; portfolioOrbitDrag={scene:event.currentTarget,x:event.clientX,y:event.clientY,rotate:Number(event.currentTarget.dataset.rotate||0),moved:false}; event.currentTarget.setPointerCapture?.(event.pointerId); }
+function movePortfolioOrbit(event) { if(!portfolioOrbitDrag||portfolioOrbitDrag.scene!==event.currentTarget)return; const drag=portfolioOrbitDrag; const dx=event.clientX-drag.x; const dy=event.clientY-drag.y; if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true; drag.scene.dataset.rotate=String(drag.rotate+dx*.45); drag.scene.style.setProperty('--orbit-rotation',`${drag.rotate+dx*.45}deg`); drag.scene.style.setProperty('--orbit-tilt',`${Math.max(-12,Math.min(12,dy*.06))}deg`); }
+function endPortfolioOrbit(event) { if(!portfolioOrbitDrag||portfolioOrbitDrag.scene!==event.currentTarget)return; const scene=event.currentTarget;if(portfolioOrbitDrag.moved){scene.dataset.dragged='true';event.preventDefault();setTimeout(()=>{scene.dataset.dragged='false'},0);} portfolioOrbitDrag=null; }
+function zoomPortfolioOrbit(event) { if(!event.target.closest('button')){event.preventDefault();adjustPortfolioZoom(event.currentTarget.dataset.portfolioScene,event.deltaY>0?-.08:.08);} }
+function adjustPortfolioZoom(key,delta) { const scene=document.querySelector(`[data-portfolio-scene="${key}"]`); if(!scene)return; let scale=Number(scene.dataset.zoom||1); scale=Math.max(.78,Math.min(1.28,scale+delta)); scene.dataset.zoom=String(scale); scene.style.setProperty('--orbit-zoom',String(scale)); }
+function resetPortfolioOrbit(key) { const scene=document.querySelector(`[data-portfolio-scene="${key}"]`); if(!scene)return; scene.dataset.rotate='0';scene.dataset.zoom='1';scene.style.setProperty('--orbit-rotation','0deg');scene.style.setProperty('--orbit-tilt','0deg');scene.style.setProperty('--orbit-zoom','1'); }
 
 /* ============ SHARE MATERIALS ============ */
 async function loadShareItems() {
@@ -2230,8 +2359,8 @@ function confirmDeletePost(id) {
 /* ============ POST VIEW ============ */
 function openPost(id) {
   stopAllPreviews();
-  state.postReturnPage = state.page === 'home' ? 'home' : 'posts-admin';
-  state.postReturnScroll = state.postReturnPage === 'home' ? window.scrollY : 0;
+  state.postReturnPage = ['home','projects'].includes(state.page) ? state.page : 'posts-admin';
+  state.postReturnScroll = ['home','projects'].includes(state.postReturnPage) ? window.scrollY : 0;
   state.currentPost = state.posts.find(p => String(p.id) === String(id));
   if (!state.currentPost) return;
   go('post');
@@ -2239,7 +2368,7 @@ function openPost(id) {
 function returnFromPost() {
   const page = state.postReturnPage || 'home';
   state.page = page; render();
-  requestAnimationFrame(() => window.scrollTo({ top: page === 'home' ? state.postReturnScroll : 0, behavior: 'auto' }));
+  requestAnimationFrame(() => window.scrollTo({ top: ['home','projects'].includes(page) ? state.postReturnScroll : 0, behavior: 'auto' }));
 }
 function viewPost() {
   const p = state.currentPost || state.posts[0];
@@ -3167,6 +3296,9 @@ function closeModal() {
   state.pickerQuery = '';
   state.pickerNewMode = false;
   shareDialogItemId = null; shareDialogSelected = ''; shareDialogQr = ''; shareDialogMessage = '';
+  if (typeof siteItemDraftPreviewUrls !== 'undefined') { siteItemDraftPreviewUrls.forEach(url=>URL.revokeObjectURL(url)); siteItemDraftPreviewUrls = []; siteItemDraftPhotoPreviewUrls = []; siteItemDraftFiles = { cover: null, photos: [] }; siteItemDraftExistingPhotos = []; }
+  if (typeof sitePendingPublish !== 'undefined') sitePendingPublish = null;
+  if (typeof sitePendingSectionPublish !== 'undefined') sitePendingSectionPublish = '';
   postDraft = null;
   document.getElementById('modal-root').innerHTML = '';
   document.body.style.overflow = '';

@@ -152,6 +152,7 @@ app.get('/api/bootstrap', (req, res) => {
 
   if (!req.user) {
     payload.posts = (data.posts || []).filter(p => p.visible);
+    payload.siteContent = getPublicSiteContent(data);
     return res.json(payload);
   }
 
@@ -165,6 +166,7 @@ app.get('/api/bootstrap', (req, res) => {
   payload.quotes = data.quotes || [];
   payload.journal = data.journal || [];
   payload.notes = data.notes || [];
+  payload.siteContent = req.user.role === 'admin' ? data.siteContent || {} : getPublicSiteContent(data);
   payload.profile = data.profile || { name: '', bio: '' };
 
   if (req.user.role === 'admin') {
@@ -232,13 +234,15 @@ app.post('/api/me/password', requireAuth, (req, res) => {
 app.put('/api/state', requireAuth, (req, res) => {
   const data = dbm.getData();
   const allowed = req.user.role === 'admin'
-    ? ['tasks', 'characters', 'nationalities', 'compliments', 'advice', 'posts', 'books', 'watchedVideos', 'listenedMusic', 'quotes', 'journal', 'notes', 'profile']
+    ? ['tasks', 'characters', 'nationalities', 'compliments', 'advice', 'posts', 'books', 'watchedVideos', 'listenedMusic', 'quotes', 'journal', 'notes', 'profile', 'siteContent']
     : ['characters', 'nationalities', 'compliments', 'advice'];
   const body = req.body || {};
   for (const key of allowed) {
     const val = body[key];
     if (key === 'profile') {
       if (val && typeof val === 'object' && !Array.isArray(val)) data.profile = val;
+    } else if (key === 'siteContent') {
+      if (req.user.role === 'admin' && val && typeof val === 'object' && !Array.isArray(val)) data.siteContent = val;
     } else if (Array.isArray(val)) {
       if (req.user.role === 'admin' && ['books', 'watchedVideos', 'listenedMusic', 'quotes'].includes(key)) {
         const personField = { books: 'authorCharacterId', watchedVideos: 'creatorCharacterId', listenedMusic: 'artistCharacterId', quotes: 'authorCharacterId' }[key];
@@ -319,6 +323,27 @@ app.delete('/api/users/:id', requireAdmin, (req, res) => {
 });
 
 /* ---------- public material exchange ---------- */
+function getPublicSiteContent(data = dbm.getData()) {
+  const content = data.siteContent && typeof data.siteContent === 'object' ? data.siteContent : {};
+  const pickItems = key => Array.isArray(content[key]) ? content[key].filter(item => item && item.status === 'published').map(item => ({
+    id: String(item.id || ''), status: 'published', title: String(item.title || ''), text: String(item.text || ''),
+    date: String(item.date || ''), summary: String(item.summary || ''), body: String(item.body || ''),
+    image: String(item.image || ''), photos: Array.isArray(item.photos) ? item.photos.slice(0,100).map(photo => typeof photo === 'string' ? photo : ({ url: String(photo?.url || ''), alt: String(photo?.alt || '') })) : [],
+    category: String(item.category || ''), order: Number.isFinite(Number(item.order)) ? Number(item.order) : 0,
+  })) : [];
+  const intro = content.introPublished && typeof content.introPublished === 'object' ? content.introPublished : {};
+  const contacts = content.contactsPublished && typeof content.contactsPublished === 'object' ? content.contactsPublished : {};
+  const featuredProjectIds = Array.isArray(content.featuredProjectIdsPublished) ? content.featuredProjectIdsPublished.map(String) : [];
+  return {
+    intro: { kicker: String(intro.kicker || ''), lead: String(intro.lead || ''), keywords: Array.isArray(intro.keywords) ? intro.keywords.slice(0,12).map(String) : [] },
+    introPublished: { kicker: String(intro.kicker || ''), lead: String(intro.lead || ''), keywords: Array.isArray(intro.keywords) ? intro.keywords.slice(0,12).map(String) : [] },
+    phrases: pickItems('phrases'), story: pickItems('story'), ideas: pickItems('ideas'), current: pickItems('current'), principles: pickItems('principles'),
+    contacts: { heading: String(contacts.heading || ''), text: String(contacts.text || ''), email: String(contacts.email || ''), links: Array.isArray(contacts.links) ? contacts.links.slice(0,20).map(link => ({ label: String(link?.label || ''), url: String(link?.url || '') })) : [] },
+    contactsPublished: { heading: String(contacts.heading || ''), text: String(contacts.text || ''), email: String(contacts.email || ''), links: Array.isArray(contacts.links) ? contacts.links.slice(0,20).map(link => ({ label: String(link?.label || ''), url: String(link?.url || '') })) : [] },
+    featuredProjectIds: featuredProjectIds,
+    featuredProjectIdsPublished: featuredProjectIds,
+  };
+}
 function getPublicAuthorPayload(data = dbm.getData()) {
   const owner = dbm.listUsers().find(user => user.role === 'admin');
   const profile = data.profile && typeof data.profile === 'object' ? data.profile : {};
@@ -341,6 +366,7 @@ function getPublicAuthorPayload(data = dbm.getData()) {
     bio: String(profile.bio || ''),
     photo: String(profile.photo || ''),
     photoPosition: profile.photoPosition || { x: 50, y: 50, zoom: 100 },
+    siteContent: getPublicSiteContent(data),
     characters: (data.characters || []).filter(character => attributedIds.has(String(character.id))).map(character => ({ id: character.id, name: String(character.name || ''), surname: String(character.surname || ''), description: String(character.description || '') })),
     books: Array.isArray(data.books) ? data.books.map(book => ({ id: String(book?.id || ''), title: String(book?.title || ''), authorCharacterId: findCharacterId(book, 'authorCharacterId', 'author'), bookmarkPages: Array.isArray(book?.bookmarkPages) ? book.bookmarkPages : (book?.bookmarkPage ? [book.bookmarkPage] : []) })).filter(book => book.title.trim()) : [],
     watchedVideos: Array.isArray(data.watchedVideos) ? data.watchedVideos.map(video => ({ id: String(video?.id || ''), title: String(video?.title || ''), creatorCharacterId: findCharacterId(video, 'creatorCharacterId', 'creator'), cover: String(video?.cover || ''), url: String(video?.url || '') })).filter(video => video.title.trim()) : [],
