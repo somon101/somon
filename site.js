@@ -40,7 +40,7 @@ function starterContent() {
   const principle = (title, symbol) => ({ id: uid(), title, statement: '', details: '', symbol, status: 'draft' });
   return {
     hero: { characteristics: [] },
-    projects: { featuredId: '', otherIds: [] },
+    projects: { featuredId: '', otherIds: [], stickers: [] },
     about: { phrases: [phrase('Создаю новое'), phrase('Исследую возможности'), phrase('Учусь и развиваюсь')] },
     story: { events: [] },
     ideas: { items: [] },
@@ -82,6 +82,8 @@ function sanitizeContent(raw) {
     projects: {
       featuredId: str(sec('projects').featuredId, 40),
       otherIds: list(sec('projects').otherIds, 8, v => str(v, 40) || null),
+      // Наклейки на папке проектов: эмодзи или своя картинка.
+      stickers: list(sec('projects').stickers, 4, x => (x && typeof x === 'object' && (str(x.emoji, 16) || imageUrl(x.image)) ? { id: id(x.id), emoji: str(x.emoji, 16), image: imageUrl(x.image) } : null)),
     },
     about: { phrases: list(sec('about').phrases, 10, x => (str(x && x.text, 80) ? { id: id(x.id), text: str(x.text, 80), status: status(x.status) } : null)) },
     story: {

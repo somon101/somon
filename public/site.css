@@ -353,3 +353,43 @@
 .sx-about { --accent: #db2777; }
 .sx-contacts { --accent: #111827; }
 @media (max-width: 760px) { .sx-field-objects { padding: 12px; } .sx-portrait-inner { border-radius: 22px; } }
+
+
+/* ---------- папка «Мои проекты» ---------- */
+.sx-folder-stage { display: grid; justify-items: center; text-align: center; padding: 24px 0 8px; }
+.sx-folder { --w: clamp(280px, 34vw, 440px); position: relative; width: var(--w); height: calc(var(--w) * 0.72); margin-top: calc(var(--w) * 0.34); padding: 0; border: 0; background: none; cursor: pointer; perspective: 1200px; -webkit-tap-highlight-color: transparent; }
+.sx-folder:focus-visible { outline-offset: 12px; border-radius: 32px; }
+.sx-folder-back { position: absolute; inset: 0; border-radius: 26px; background: linear-gradient(#ececee, #e2e2e5); box-shadow: inset 0 1px 0 #fff; }
+.sx-folder-back::before { content: ''; position: absolute; left: 6%; top: -9%; width: 38%; height: 20%; border-radius: 18px 18px 0 0; background: #ececee; }
+.sx-folder-photos { position: absolute; inset: 0; }
+.sx-folder-photo { position: absolute; left: 50%; bottom: 68%; width: 44%; aspect-ratio: 4 / 3; padding: 7px; border-radius: 16px; background: #fff; box-shadow: 0 10px 24px -10px rgba(17, 24, 39, 0.35), 0 0 0 1px rgba(17, 24, 39, 0.05); transform: translateX(-50%) translate(var(--x, 0), var(--y, 0)) rotate(var(--r, 0deg)); transition: transform 0.6s var(--sx-ease); }
+.sx-folder-photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; display: block; }
+.sx-folder-photo-0 { --x: -52%; --y: 4%; --r: -9deg; }
+.sx-folder-photo-1 { --x: 0%; --y: -8%; --r: 0deg; z-index: 1; }
+.sx-folder-photo-2 { --x: 52%; --y: 6%; --r: 8deg; }
+.sx-folder-front { position: absolute; left: -3%; right: -3%; bottom: 0; height: 74%; z-index: 2; border-radius: 26px; background: linear-gradient(180deg, #fdfdfd, #f1f1f3); box-shadow: inset 0 1.5px 0 #fff, 0 0 0 1px rgba(17, 24, 39, 0.05), 0 28px 50px -24px rgba(17, 24, 39, 0.35), 0 8px 18px -10px rgba(17, 24, 39, 0.15); transform-origin: 50% 100%; transition: transform 0.6s var(--sx-ease); }
+.sx-folder-lines { position: absolute; left: 10%; right: 10%; bottom: 16%; height: 10px; border-top: 2px solid rgba(17, 24, 39, 0.07); border-bottom: 2px solid rgba(17, 24, 39, 0.05); }
+.sx-folder-go { position: absolute; right: 7%; bottom: 11%; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #111827; color: #fff; font-size: 18px; transition: transform 0.5s var(--sx-ease); }
+.sx-sticker { position: absolute; display: grid; place-items: center; width: 26%; aspect-ratio: 1; font-size: calc(var(--w) * 0.13); line-height: 1; filter: drop-shadow(2.5px 0 0 #fff) drop-shadow(-2.5px 0 0 #fff) drop-shadow(0 2.5px 0 #fff) drop-shadow(0 -2.5px 0 #fff) drop-shadow(0 8px 10px rgba(17, 24, 39, 0.22)); transition: transform 0.5s var(--sx-ease); }
+.sx-sticker img { width: 100%; height: 100%; object-fit: contain; }
+.sx-sticker svg { width: 92%; height: auto; border-radius: 6px; }
+.sx-sticker-0 { left: 12%; top: 16%; transform: rotate(-8deg); }
+.sx-sticker-1 { right: 14%; top: 22%; transform: rotate(9deg); }
+.sx-sticker-2 { left: 40%; top: 6%; transform: rotate(4deg) scale(0.8); }
+.sx-sticker-3 { left: 14%; bottom: 26%; transform: rotate(6deg) scale(0.75); }
+.sx-folder:hover .sx-folder-front, .sx-folder:focus-visible .sx-folder-front { transform: rotateX(-14deg); }
+.sx-folder:hover .sx-folder-photo-0, .sx-folder:focus-visible .sx-folder-photo-0 { --x: -62%; --y: -10%; --r: -14deg; }
+.sx-folder:hover .sx-folder-photo-1, .sx-folder:focus-visible .sx-folder-photo-1 { --y: -26%; }
+.sx-folder:hover .sx-folder-photo-2, .sx-folder:focus-visible .sx-folder-photo-2 { --x: 62%; --y: -8%; --r: 13deg; }
+.sx-folder:hover .sx-folder-go { transform: translate(2px, -2px) scale(1.06); }
+.sx-folder:active .sx-folder-front { transform: rotateX(-6deg) scale(0.985); }
+.sx-folder-title { margin-top: 36px; font-size: clamp(26px, 2.6vw, 34px); font-weight: 600; letter-spacing: -0.03em; }
+.sx-folder-count { margin-top: 10px; padding: 5px 14px; border-radius: 999px; background: #ececee; color: var(--sx-graphite); font-size: 14px; }
+.sx-folder-hint { margin-top: 8px; font-size: 13px; color: var(--sx-muted); }
+.sx-projects.is-open .sx-proj-more { justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+@media (hover: none) { .sx-folder:hover .sx-folder-front { transform: none; } }
+@media (max-width: 760px) {
+  .sx-folder { --w: min(84vw, 340px); }
+  .sx-folder-go { width: 38px; height: 38px; }
+  .sx-projects.is-open .sx-proj-more .sx-pill { width: 100%; justify-content: space-between; }
+}

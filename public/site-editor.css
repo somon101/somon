@@ -109,3 +109,8 @@
   .se-publish-grid { grid-template-columns: 1fr; }
   .se-publish-preview { margin: 0 auto; height: 360px; }
 }
+.se-subtitle { margin: 22px 0 4px; font-size: 15px; font-weight: 600; }
+.se-sticker-row { flex-wrap: wrap; }
+.se-sticker-row input[type=text] { width: 90px; padding: 6px 8px; border: 1px solid var(--border-2); border-radius: 8px; font-size: 16px; }
+.se-sticker-preview { display: grid; place-items: center; width: 36px; height: 36px; font-size: 24px; }
+.se-sticker-preview img { width: 36px; height: 36px; object-fit: contain; }

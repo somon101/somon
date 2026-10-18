@@ -449,6 +449,17 @@ function seSectionPanel() {
       ${others.length < 4 ? `<div class="form-group"><label for="se-add-project">Добавить проект</label><select id="se-add-project" onchange="seSetProject('add',this.value)"><option value="">Выберите…</option>${visible.filter(p => !others.includes(p) && String(p.id) !== String(c.projects.featuredId)).map(p => opt(p, false)).join('')}</select></div>` : ''}
       ${hiddenCount ? `<p class="se-note">Скрытые проекты (${hiddenCount}) выбрать нельзя — они не видны гостям.</p>` : ''}`
       : '<p class="se-muted">Нет проектов, видимых гостям. Добавьте их в разделе «Публикации».</p>';
+    const stickers = c.projects.stickers || (c.projects.stickers = []);
+    body += `<h3 class="se-subtitle">Наклейки на папке</h3>
+      <p class="se-muted">До 4 наклеек: эмодзи (например 🇹🇯 🦋 💻) или своя картинка — лучше PNG с прозрачным фоном.</p>
+      <ul class="se-plain-list">${stickers.map((st, i) => `<li class="se-sticker-row">
+        <span class="se-sticker-preview">${st.image ? `<img src="${seAttr(st.image)}" alt="">` : escapeHtml(st.emoji || '—')}</span>
+        <input type="text" maxlength="16" placeholder="Эмодзи" aria-label="Эмодзи наклейки ${i + 1}" value="${seAttr(st.emoji)}" oninput="seSticker('emoji',${i},this.value)">
+        <label class="btn btn-ghost btn-sm">${st.image ? 'Заменить' : 'Картинка'}<input type="file" hidden accept="${SE_IMAGE_TYPES.join(',')}" onchange="seStickerUpload(this,${i})"></label>
+        <span class="se-item-tools"><button class="se-icon" type="button" onclick="seSticker('move',${i},-1)" ${i === 0 ? 'disabled' : ''} aria-label="Выше">↑</button><button class="se-icon" type="button" onclick="seSticker('move',${i},1)" ${i === stickers.length - 1 ? 'disabled' : ''} aria-label="Ниже">↓</button><button class="se-icon se-remove" type="button" onclick="seSticker('remove',${i})" aria-label="Удалить наклейку">×</button></span>
+      </li>`).join('') || '<li class="se-muted">Наклеек нет — папка будет чистой.</li>'}</ul>
+      <small class="se-hint" id="se-sticker-note"></small>
+      ${stickers.length < 4 ? `<button class="btn btn-ghost" type="button" onclick="seSticker('add')">+ Добавить наклейку</button>` : ''}`;
   } else {
     const cfg = SE_LISTS[section];
     const list = c[section][cfg.key];
@@ -460,6 +471,22 @@ function seSectionPanel() {
   const meta = SE_SECTIONS.find(s => s.id === section);
   return `<h2 class="se-panel-title">${meta.label}</h2><p class="se-muted se-intro">${intro}</p>${body}
     <datalist id="se-activity-list"><option value="Разрабатываю"><option value="Изучаю"><option value="Планирую"><option value="Читаю"><option value="Тренируюсь"></datalist>`;
+}
+function seSticker(action, i, value) {
+  const list = se.content.projects.stickers || (se.content.projects.stickers = []);
+  if (action === 'emoji') { seSnapshot(true); list[i].emoji = value; seChanged(false); return; }
+  seSnapshot(false);
+  if (action === 'add') list.push({ id: seUid(), emoji: '', image: '' });
+  else if (action === 'remove') list.splice(i, 1);
+  else if (action === 'image') list[i].image = value;
+  else if (action === 'move') { const to = i + value; if (to >= 0 && to < list.length) { const [x] = list.splice(i, 1); list.splice(to, 0, x); } }
+  seChanged(true);
+}
+async function seStickerUpload(input, i) {
+  const note = document.getElementById('se-sticker-note');
+  const file = input.files[0]; input.value = '';
+  try { if (note) note.textContent = 'Загрузка…'; seSticker('image', i, await seUpload(file)); }
+  catch (e) { if (note) { note.textContent = e.message; note.classList.add('is-error'); } }
 }
 function seSetProject(action, a, b) {
   const p = se.content.projects;
