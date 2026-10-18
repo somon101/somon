@@ -167,7 +167,7 @@ function dataKey() {
 }
 
 function queueSync() {
-  if (!ready || !state.user) return;
+  if (!ready || !state.user || state.sitePreview) return;
   const key = dataKey();
   if (key === lastSynced) return;
   lastSynced = key;
@@ -231,7 +231,24 @@ async function refreshData() {
 }
 
 async function boot() {
+  // Фрейм предпросмотра в редакторе: содержимое приходит от родительского окна.
+  state.sitePreview = new URLSearchParams(location.search).has('site-preview') && window.parent !== window;
   const ok = await refreshData();
+  if (state.sitePreview) {
+    if (state.user !== 'admin') state.sitePreview = false;
+    else {
+      state.guestMode = true; state.page = 'home';
+      window.addEventListener('message', e => {
+        if (e.origin !== location.origin || !e.data || e.data.type !== 'site-preview') return;
+        state.site = sitePublicView(e.data.content);
+        if (state.page !== 'home') return;
+        const y = window.scrollY; render(); window.scrollTo(0, y);
+      });
+      render(); ready = true; lastSynced = dataKey();
+      window.parent.postMessage({ type: 'site-preview-ready' }, location.origin);
+      return;
+    }
+  }
   if (!ok) console.warn('Сервер недоступен — данные не сохраняются');
   state.shareDirectToken = new URLSearchParams(location.search).get('material') || '';
   state.shareSpecialToken = new URLSearchParams(location.search).get('share') || '';
@@ -290,12 +307,13 @@ function render() {
   app.innerHTML = `
     ${state.page === 'materials' ? '' : renderSidebar(role)}
     <div class="main page-enter">
-      ${state.user === 'admin' && !['materials', 'author-profile'].includes(state.page) ? renderGuestViewSwitch() : ''}
+      ${state.user === 'admin' && !state.sitePreview && !['materials', 'author-profile', 'site-editor'].includes(state.page) ? renderGuestViewSwitch() : ''}
       ${renderPage()}
     </div>
   `;
   if (state.page === 'post') initViewer();
   if (state.page === 'home') initSitePage(); else destroySitePage();
+  if (state.page === 'site-editor') initSiteEditor(); else siteEditorLeave();
   syncShareCountdown();
 }
 
@@ -350,6 +368,7 @@ function renderSidebar(role) {
       <div class="nav-item ${state.page==='dashboard'?'active':''}" data-tip="Главная" onclick="go('dashboard')">${IC.dashboard}</div>
       <div class="nav-item ${(state.page==='tasks'||state.page==='task')&&state.taskMode==='edit'?'active':''}" data-tip="Задачи" onclick="go('tasks')">${IC.tasks}</div>
       <div class="nav-item ${state.page==='posts-admin'?'active':''}" data-tip="Публикации" onclick="go('posts-admin')">${IC.posts}</div>
+      <div class="nav-item ${state.page==='site-editor'?'active':''}" data-tip="Публичная страница" onclick="go('site-editor')">${IC.home}</div>
       <div class="nav-divider"></div>
       <div class="nav-item ${state.page==='perception'?'active':''}" data-tip="Перцепция" onclick="go('perception')">${IC.perception}</div>
       <div class="nav-item ${state.page==='characters'?'active':''}" data-tip="Персонажи" onclick="go('characters')">${IC.characters}</div>
@@ -389,7 +408,7 @@ function renderPage() {
     dashboard: viewDashboard, tasks: viewTasks, task: viewTask,
     'posts-admin': viewPostsAdmin,
     perception: viewPerception, characters: viewCharacters,
-    users: viewUsers, profile: viewProfile, 'author-profile': viewAuthorProfile, materials: viewShareMaterials,
+    users: viewUsers, profile: viewProfile, 'site-editor': viewSiteEditor, 'author-profile': viewAuthorProfile, materials: viewShareMaterials,
   };
   return (views[state.page] || viewHome)();
 }
