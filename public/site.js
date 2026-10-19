@@ -136,7 +136,7 @@ function siteNav(sections) {
     : '';
   const links = sections.map(s => `<a href="#site-${s.id}" data-sx-link="${s.id}" onclick="siteGoTo(event,'${s.id}')">${s.label}</a>`).join('');
   return `<nav class="sx-nav ${sx.menuOpen ? 'is-open' : ''}" aria-label="Разделы страницы">
-    <div class="sx-nav-bar">
+    <div class="sx-nav-bar"><span class="sx-route" aria-hidden="true"></span>
       <div class="sx-nav-links">${links}</div>
       <button class="sx-nav-toggle" type="button" aria-expanded="${sx.menuOpen}" aria-controls="sx-nav-menu" onclick="siteToggleMenu()"><span class="sx-burger" aria-hidden="true"><i></i><i></i></span><span class="sx-nav-current">Разделы</span></button>
       ${extra ? `<div class="sx-nav-extras">${extra}</div>` : ''}
@@ -301,7 +301,7 @@ function siteField(kind, items, title, eyebrow, id, metaFn) {
   const selected = items.find(x => x.id === sx[kind]) || null;
   const nodes = items.map((item, i) => {
     const active = selected && selected.id === item.id;
-    return `<button class="sx-object ${active ? 'is-active' : ''}" type="button" style="--i:${i}" data-${kind}="${item.id}" aria-pressed="${Boolean(active)}" onclick="siteSelect('${kind}','${item.id}')">
+    return `<button class="sx-object ${active ? 'is-active' : ''}" type="button" style="--i:${i};--z:${[0, 70, -60, 40, -30, 90, -80, 20, -40][i % 9]}px" data-${kind}="${item.id}" aria-pressed="${Boolean(active)}" onclick="siteSelect('${kind}','${item.id}')">
       <span class="sx-object-visual" data-symbol="${item.image ? '' : item.symbol}">${siteVisual(item, kind[0] + i)}</span>
       <span class="sx-object-copy"><span class="sx-object-title">${escapeHtml(item.title)}</span>${metaFn(item, false)}${item.summary || item.statement ? `<span class="sx-object-sub">${escapeHtml(item.summary || item.statement)}</span>` : ''}</span>
     </button>`;
@@ -309,7 +309,14 @@ function siteField(kind, items, title, eyebrow, id, metaFn) {
   return `<section class="sx-section sx-${id}" id="site-${id}" data-sx-section="${id}" aria-labelledby="sx-${id}-title">
     <header class="sx-head sx-reveal"><p class="sx-eyebrow">${eyebrow}</p><h2 id="sx-${id}-title">${title}</h2></header>
     <div class="sx-field ${selected ? 'has-selection' : ''}" data-count="${Math.min(items.length, 9)}">
-      <div class="sx-field-objects">${nodes}</div>
+      <div class="sx-field-scene" data-field="${kind}" tabindex="0" role="group" aria-label="Сцена «${title}». Перетаскивайте, чтобы повернуть. Стрелки — поворот, + и − — масштаб, 0 — исходный вид.">
+        <div class="sx-field-stage"><div class="sx-field-objects sx-field-world">${nodes}</div></div>
+        <div class="sx-scene-controls">
+          <button type="button" onclick="siteFieldCamera('${kind}',0,0,-0.1)" aria-label="Уменьшить">−</button>
+          <button type="button" onclick="siteFieldCamera('${kind}',0,0,0.1)" aria-label="Увеличить">+</button>
+          <button type="button" onclick="siteFieldReset('${kind}')" aria-label="Вернуть исходный вид">Сбросить вид</button>
+        </div>
+      </div>
       ${siteDetailPanel(kind, selected, selected ? metaFn(selected, true) : '')}
     </div>
   </section>`;
@@ -357,6 +364,14 @@ function viewSitePage() {
     contacts: siteContacts(d),
   };
   const present = SITE_SECTIONS.filter(s => html[s.id]);
+  // Переход к следующей сцене связывает разделы в одно путешествие.
+  present.forEach((s, i) => {
+    const next = present[i + 1];
+    if (!next || s.id === 'top') return;
+    const link = `<a class="sx-next" href="#site-${next.id}" onclick="siteGoTo(event,'${next.id}')"><span>Дальше</span><b>${next.label}</b><i aria-hidden="true">↓</i></a>`;
+    const at = html[s.id].lastIndexOf('</section>');
+    html[s.id] = html[s.id].slice(0, at) + link + html[s.id].slice(at);
+  });
   return `<div class="sx-page ${sxLite() ? 'is-lite' : ''}">${siteNav(present)}<main class="sx-main">${present.map(s => html[s.id]).join('')}</main></div>`;
 }
 
@@ -402,6 +417,7 @@ function siteSelect(kind, itemId) {
   const fresh = siteRerenderSection(section);
   if (!fresh) return;
   if (kind === 'idea') { siteInitOrbit(); if (sx.idea) siteFaceIdea(sx.idea); }
+  else { siteInitField(fresh.querySelector('.sx-field-scene')); siteFocusField(kind); }
   const focusTarget = sx[kind]
     ? fresh.querySelector('.sx-detail .sx-close')
     : fresh.querySelector(`[data-${kind}="${previous}"]`);
@@ -532,6 +548,88 @@ function siteInitOrbit(signal = sx.signal) {
   }, { signal });
 }
 
+/* ---------- камера сцен «Сейчас» и «Принципы» ---------- */
+const SX_FIELD_HOME = { yaw: -8, pitch: 12, zoom: 1, tx: 0, ty: 0 };
+sx.cams = sx.cams || { now: { ...SX_FIELD_HOME }, principle: { ...SX_FIELD_HOME } };
+function siteFieldApply(kind) {
+  const world = document.querySelector(`.sx-field-scene[data-field="${kind}"] .sx-field-world`);
+  const c = sx.cams[kind];
+  if (!world || !c) return;
+  world.style.setProperty('--yaw', `${c.yaw}deg`);
+  world.style.setProperty('--pitch', `${c.pitch}deg`);
+  world.style.setProperty('--zoom', c.zoom);
+  world.style.setProperty('--tx', `${c.tx}px`);
+  world.style.setProperty('--ty', `${c.ty}px`);
+}
+function siteFieldCamera(kind, dYaw, dPitch, dZoom) {
+  const c = sx.cams[kind]; if (!c) return;
+  c.yaw = Math.max(-32, Math.min(32, c.yaw + dYaw));
+  c.pitch = Math.max(-6, Math.min(26, c.pitch + dPitch));
+  c.zoom = Math.max(0.8, Math.min(1.4, +(c.zoom + dZoom).toFixed(2)));
+  siteFieldApply(kind);
+}
+function siteFieldReset(kind) { sx.cams[kind] = { ...SX_FIELD_HOME }; siteFieldApply(kind); }
+// Камера наезжает на выбранный предмет; при закрытии возвращается.
+function siteFocusField(kind) {
+  const c = sx.cams[kind]; if (!c) return;
+  const scene = document.querySelector(`.sx-field-scene[data-field="${kind}"]`);
+  const target = scene && sx[kind] && scene.querySelector(`[data-${kind}="${sx[kind]}"]`);
+  if (!target) { c.tx = 0; c.ty = 0; c.zoom = SX_FIELD_HOME.zoom; c.yaw = SX_FIELD_HOME.yaw; c.pitch = SX_FIELD_HOME.pitch; siteFieldApply(kind); return; }
+  const stage = scene.querySelector('.sx-field-stage');
+  const world = scene.querySelector('.sx-field-world');
+  const ox = target.offsetLeft + target.offsetWidth / 2 - world.offsetWidth / 2;
+  const oy = target.offsetTop + target.offsetHeight / 2 - world.offsetHeight / 2;
+  c.zoom = 1.15; c.yaw = 0; c.pitch = 4;
+  c.tx = Math.round(-ox * c.zoom * 0.8); c.ty = Math.round(-oy * c.zoom * 0.6);
+  if (stage.offsetWidth < 600) { c.tx = 0; c.ty = 0; c.zoom = 1.04; }
+  siteFieldApply(kind);
+}
+function siteInitField(scene, signal = sx.signal) {
+  if (!scene || !signal) return;
+  const kind = scene.dataset.field;
+  siteFieldApply(kind);
+  const pointers = new Map();
+  let start = null, pinch = 0, moved = false;
+  scene.addEventListener('pointerdown', e => {
+    if (e.target.closest('.sx-scene-controls')) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    start = { x: e.clientX, y: e.clientY, yaw: sx.cams[kind].yaw, pitch: sx.cams[kind].pitch };
+    moved = false;
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); }
+  }, { signal });
+  scene.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId) || !start) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()]; const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) siteFieldCamera(kind, 0, 0, (dist - pinch) / 400);
+      pinch = dist; moved = true; return;
+    }
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    // На телефоне вертикальный жест остаётся прокруткой страницы.
+    if (!moved && (Math.abs(dx) < 8 || (e.pointerType === 'touch' && Math.abs(dy) > Math.abs(dx)))) return;
+    if (!moved) { moved = true; scene.setPointerCapture(e.pointerId); scene.classList.add('is-dragging'); }
+    const c = sx.cams[kind];
+    c.yaw = Math.max(-32, Math.min(32, start.yaw + dx * 0.12));
+    c.pitch = Math.max(-6, Math.min(26, start.pitch - dy * 0.08));
+    siteFieldApply(kind);
+  }, { signal });
+  const end = e => {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = 0;
+    if (!pointers.size) { scene.classList.remove('is-dragging'); start = null; setTimeout(() => { moved = false; }); }
+  };
+  scene.addEventListener('pointerup', end, { signal });
+  scene.addEventListener('pointercancel', end, { signal });
+  scene.addEventListener('click', e => { if (moved && e.target.closest('.sx-object')) { e.stopPropagation(); e.preventDefault(); } }, { signal, capture: true });
+  scene.addEventListener('keydown', e => {
+    if (e.target !== scene) return;
+    const map = { ArrowLeft: [-6, 0, 0], ArrowRight: [6, 0, 0], ArrowUp: [0, 4, 0], ArrowDown: [0, -4, 0], '+': [0, 0, 0.1], '=': [0, 0, 0.1], '-': [0, 0, -0.1] };
+    if (map[e.key]) { e.preventDefault(); siteFieldCamera(kind, ...map[e.key]); }
+    else if (e.key === '0') { e.preventDefault(); siteFieldReset(kind); }
+  }, { signal });
+}
+
 /* ---------- жизненный цикл ---------- */
 function initSitePage() {
   destroySitePage();
@@ -632,6 +730,7 @@ function initSitePage() {
     }
   }
 
+  page.querySelectorAll('.sx-field-scene').forEach(scene => siteInitField(scene, signal));
   siteDrawTimeline();
   let resizeRaf = 0;
   window.addEventListener('resize', () => { cancelAnimationFrame(resizeRaf); resizeRaf = requestAnimationFrame(siteDrawTimeline); }, { passive: true, signal });
