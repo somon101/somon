@@ -655,3 +655,69 @@ body.sx-dark { --shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 14px 28px -16px 
 /* Приближение камеры в принципах раскрывает текст полностью (и без поддержки scroll-timeline). */
 .sx-principles .sx-field-scene.is-close .sx-object-sub { opacity: 1 !important; transform: none !important; -webkit-line-clamp: 6; }
 .sx-principles .sx-field-scene.is-close .sx-object-visual { transform: scale(1.12) !important; }
+
+/* ============ «МОЯ ИСТОРИЯ»: ОТ СЛОВ К ВОСПОМИНАНИЯМ ============ */
+.sx-nav-login { color: #fff !important; background: rgba(255, 255, 255, 0.08) !important; }
+/* Фото события теперь в обёртке — она занимает место в сетке. */
+.sx-event-media-wrap { position: relative; }
+.sx-event-media-wrap .sx-event-media { width: 100%; }
+.sx-event.is-left .sx-event-media-wrap { grid-column: 1; grid-row: 1; }
+.sx-event.is-right .sx-event-media-wrap { grid-column: 2; grid-row: 1; }
+.sx-event.is-open .sx-event-media-wrap { grid-column: 1; grid-row: 1 / span 2; }
+.sx-timeline { perspective: 1600px; }
+/* Линия: бледный путь виден всегда, яркий — прорисовывается по мере прокрутки. */
+.sx-timeline-line .sx-line-base { stroke-opacity: 0.14; }
+.sx-timeline-line .sx-line-live { stroke-opacity: 0.85; stroke-width: 1.6; }
+
+/* Фото вокруг главного при раскрытии — в пространстве, на разных планах. */
+.sx-event-cloud { position: absolute; inset: 0; pointer-events: none; transform-style: preserve-3d; }
+.sx-event-cloud img { position: absolute; width: 30%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; box-shadow: 0 0 0 1px var(--sx-hair), 0 18px 34px -16px rgba(0, 0, 0, 0.9); pointer-events: auto; animation: sx-cloud-in 0.8s var(--sx-ease) both; }
+.sx-cloud-0 { left: -9%; top: -8%; transform: rotate(-7deg); animation-delay: 0.15s !important; }
+.sx-cloud-1 { right: -8%; top: 6%; transform: rotate(6deg); animation-delay: 0.22s !important; }
+.sx-cloud-2 { left: -6%; bottom: -10%; transform: rotate(5deg); animation-delay: 0.29s !important; }
+.sx-cloud-3 { right: -10%; bottom: -6%; transform: rotate(-5deg); animation-delay: 0.36s !important; }
+.sx-cloud-4 { left: 34%; top: -14%; width: 24%; transform: rotate(3deg); animation-delay: 0.43s !important; }
+.sx-cloud-5 { left: 38%; bottom: -16%; width: 24%; transform: rotate(-3deg); animation-delay: 0.5s !important; }
+@keyframes sx-cloud-in { from { opacity: 0; scale: 0.6; translate: 0 30px; } to { opacity: 1; scale: 1; translate: 0 0; } }
+.sx-event.is-open .sx-event-gallery { display: none; }               /* на компьютере фото — вокруг главного */
+.sx-story.has-open .sx-event:not(.is-open) { opacity: 0.22; filter: none; }
+.sx-event.is-open { margin: 40px 0; }
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* Слова растворяются, уступая место воспоминаниям. */
+    .sx-phrases li { animation: sx-dissolve linear both; animation-timeline: view(); animation-range: exit 0% exit 100%; }
+    @keyframes sx-dissolve { to { opacity: 0; letter-spacing: 0.04em; transform: translateY(-30px) scale(0.97); } }
+    .sx-phrases { animation-range: entry 0% entry 90%; }
+
+    /* Линия прорисовывается вместе с прокруткой. */
+    .sx-timeline-line .sx-line-live { stroke-dasharray: 1; stroke-dashoffset: 1; animation: sx-draw linear both; animation-timeline: --sx-story; }
+    .sx-timeline { view-timeline: --sx-story block; }
+    @keyframes sx-draw { to { stroke-dashoffset: 0; } }
+
+    /* Событие приближается из глубины, в фокусе — ровно, после — мягко отдаляется. */
+    .sx-event:not(.is-open) { animation: sx-pass linear both; animation-timeline: view(); animation-range: entry 0% exit 100%; }
+    @keyframes sx-pass {
+      0% { opacity: 0.15; transform: translateZ(calc(-320px + var(--plane, 0) * 80px)) translateY(40px); }
+      38%, 58% { opacity: 1; transform: translateZ(calc(var(--plane, 0) * 30px)); }
+      100% { opacity: 0.35; transform: translateZ(calc(-200px + var(--plane, 0) * 60px)) translateY(-30px); }
+    }
+    /* Дата и рассказ проявляются, когда событие выходит в фокус. */
+    .sx-event-copy { animation: sx-focus-copy linear both; animation-timeline: view(); animation-range: entry 30% cover 42%; }
+    @keyframes sx-focus-copy { from { opacity: 0.35; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+    .sx-event.is-open .sx-event-copy { animation: none; }
+  }
+}
+
+@media (max-width: 760px) {
+  .sx-event .sx-event-media-wrap, .sx-event.is-left .sx-event-media-wrap, .sx-event.is-right .sx-event-media-wrap, .sx-event.is-open .sx-event-media-wrap { grid-column: 1; grid-row: auto; }
+  /* На телефоне доп. фото — читаемой лентой под главным, без наложений. */
+  .sx-event-cloud { position: static; display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; scroll-snap-type: x mandatory; transform-style: flat; }
+  .sx-event-cloud img { position: static; flex: 0 0 42%; width: auto; transform: none !important; scroll-snap-align: start; }
+  .sx-event.is-open { margin: 16px 0; }
+}
+.sx-event-media-wrap, .sx-event-copy, .sx-event-more { min-width: 0; }
+@media (max-width: 760px) {
+  .sx-event-cloud { width: 100%; }
+  .sx-event-cloud img { width: 42% !important; flex: none !important; height: auto; aspect-ratio: 4 / 3; animation-name: sx-fade-in; }
+}

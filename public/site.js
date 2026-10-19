@@ -132,7 +132,7 @@ function siteSymbol3d(type) {
 /* ---------- разделы ---------- */
 function siteNav(sections) {
   const extra = viewRole() === 'guest' && !state.sitePreview
-    ? `<button class="sx-nav-extra" type="button" onclick="go('materials')">Материалы</button>`
+    ? `<button class="sx-nav-extra" type="button" onclick="go('materials')">Материалы</button>${state.user ? '' : `<button class="sx-nav-extra sx-nav-login" type="button" onclick="go('login')">Войти</button>`}`
     : '';
   const links = sections.map(s => `<a href="#site-${s.id}" data-sx-link="${s.id}" onclick="siteGoTo(event,'${s.id}')">${s.label}</a>`).join('');
   return `<nav class="sx-nav ${sx.menuOpen ? 'is-open' : ''}" aria-label="Разделы страницы">
@@ -223,10 +223,12 @@ function siteStory(d) {
     const hasMore = Boolean(e.details || (e.images && e.images.length));
     const open = sx.event === e.id;
     const when = siteEventWhen(e);
-    const media = e.image ? `<button class="sx-event-media" type="button" ${hasMore ? `onclick="siteOpenEvent('${e.id}', this)"` : 'tabindex="-1"'} aria-label="${escapeHtml(hasMore ? `Открыть историю: ${e.title}` : e.title)}"><img src="${escapeHtml(e.image)}" alt="${escapeHtml(e.imageAlt || e.title)}" loading="lazy" decoding="async"></button>` : '';
-    return `<article class="sx-event ${i % 2 ? 'is-right' : 'is-left'} ${e.image ? '' : 'no-media'} ${open ? 'is-open' : ''}" data-event="${e.id}" aria-labelledby="sx-ev-${e.id}">
+    const media = e.image ? `<button class="sx-event-media" type="button" ${hasMore ? `onclick="siteOpenEvent('${e.id}', this)"` : 'tabindex="-1"'} aria-label="${escapeHtml(hasMore ? `Открыть историю: ${e.title}` : e.title)}"><img src="${escapeHtml(e.image)}" alt="${escapeHtml(e.imageAlt || e.title)}" decoding="async"></button>` : '';
+    const cloud = open && e.image && e.images && e.images.length
+      ? `<div class="sx-event-cloud" aria-label="Дополнительные фотографии">${e.images.slice(0, 6).map((img, k) => `<img class="sx-cloud-${k}" src="${escapeHtml(img.url)}" alt="${escapeHtml(img.alt || '')}" decoding="async">`).join('')}</div>` : '';
+    return `<article class="sx-event ${i % 2 ? 'is-right' : 'is-left'} ${e.image ? '' : 'no-media'} ${open ? 'is-open' : ''}" style="--plane:${[0, 1, -0.6, 0.6][i % 4]}" data-event="${e.id}" aria-labelledby="sx-ev-${e.id}">
       <span class="sx-event-dot" aria-hidden="true"></span>
-      ${media}
+      ${e.image ? `<div class="sx-event-media-wrap">${media}${cloud}</div>` : ''}
       <div class="sx-event-copy">
         ${when ? `<p class="sx-event-when">${e.date ? `<time datetime="${escapeHtml(e.date)}">${escapeHtml(when)}</time>` : escapeHtml(when)}</p>` : ''}
         ${e.title ? `<h3 id="sx-ev-${e.id}">${escapeHtml(e.title)}</h3>` : ''}
@@ -243,7 +245,7 @@ function siteStory(d) {
   return `<section class="sx-section sx-story ${sx.event ? 'has-open' : ''}" id="site-story" data-sx-section="story" aria-labelledby="sx-story-title">
     <header class="sx-head sx-reveal"><p class="sx-eyebrow">Хроника</p><h2 id="sx-story-title">Моя история</h2></header>
     <div class="sx-timeline" id="sx-timeline">
-      <svg class="sx-timeline-line" id="sx-timeline-line" aria-hidden="true" preserveAspectRatio="none"><path d=""/></svg>
+      <svg class="sx-timeline-line" id="sx-timeline-line" aria-hidden="true" preserveAspectRatio="none"><path class="sx-line-base" d=""/><path class="sx-line-live" d="" pathLength="1"/></svg>
       ${events}
     </div>
   </section>`;
@@ -430,22 +432,35 @@ function siteToggleEvent(id, opener) { if (sx.event === id) siteCloseEvent(); el
 function siteOpenEvent(id, opener) {
   sx.eventReturnY = window.scrollY;
   sx.eventOpener = opener ? (opener.closest('[data-event]')?.querySelector('.sx-link') || opener) : null;
+  const before = document.querySelector(`[data-event="${id}"] .sx-event-media`)?.getBoundingClientRect();
   sx.event = id;
   const fresh = siteRerenderSection('story');
   siteDrawTimeline();
   const el = fresh && fresh.querySelector(`[data-event="${id}"]`);
   if (!el) return;
+  siteFlip(el.querySelector('.sx-event-media'), before);
   el.scrollIntoView({ behavior: sxReduced() ? 'auto' : 'smooth', block: 'start' });
   el.querySelector('.sx-event-more .sx-close')?.focus({ preventScroll: true });
 }
 function siteCloseEvent() {
   if (!sx.event) return;
   const id = sx.event;
+  const before = document.querySelector(`[data-event="${id}"] .sx-event-media`)?.getBoundingClientRect();
+  const beforeY = window.scrollY;
   sx.event = '';
   const fresh = siteRerenderSection('story');
   siteDrawTimeline();
   window.scrollTo({ top: sx.eventReturnY, behavior: 'auto' });
+  if (before) siteFlip(fresh && fresh.querySelector(`[data-event="${id}"] .sx-event-media`), { left: before.left, top: before.top - (window.scrollY - beforeY), width: before.width, height: before.height });
   (fresh && fresh.querySelector(`[data-event="${id}"] .sx-link`))?.focus({ preventScroll: true });
+}
+
+function siteFlip(el, from) {
+  if (!el || !from || sxReduced() || typeof el.animate !== 'function') return;
+  const to = el.getBoundingClientRect();
+  if (!to.width || !to.height) return;
+  const dx = from.left - to.left, dy = from.top - to.top, sx_ = from.width / to.width, sy_ = from.height / to.height;
+  el.animate([{ transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx_}, ${sy_})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 650, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
 }
 
 // Извилистая линия: плавные кривые через точки событий, по очереди отклоняясь в стороны.
@@ -471,7 +486,7 @@ function siteDrawTimeline() {
     const my = (y0 + y1) / 2;
     d += ` C${x0} ${my} ${x1} ${my} ${x1} ${y1}`;
   }
-  svg.querySelector('path').setAttribute('d', d);
+  svg.querySelectorAll('path').forEach(path => path.setAttribute('d', d));
   // Точки садятся прямо на линию.
   box.querySelectorAll('.sx-event-dot').forEach((dot, i) => { dot.style.setProperty('--dx', `${cx + (i % 2 ? swing : -swing)}px`); });
 }
