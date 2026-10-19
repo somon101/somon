@@ -283,6 +283,7 @@ function siteIdeas(d) {
       <div class="sx-orbit-stage" id="sx-orbit-stage">
         <img class="sx-sculpture-img" src="img/3d/sculpture.webp" alt="" aria-hidden="true" loading="lazy" decoding="async">
         <div class="sx-orbit-world" id="sx-orbit-world">
+                    <span class="sx-orbit-ring" aria-hidden="true"></span>${d.ideas.map((x, i) => `<span class="sx-spoke" aria-hidden="true" style="--a:${(360 / n) * i}deg;--lift:${n > 6 ? (i % 2 ? -1 : 1) * 46 : 0}px"></span>`).join('')}
                     ${nodes}
         </div>
       </div>
@@ -560,6 +561,7 @@ function siteFieldApply(kind) {
   world.style.setProperty('--zoom', c.zoom);
   world.style.setProperty('--tx', `${c.tx}px`);
   world.style.setProperty('--ty', `${c.ty}px`);
+  world.closest('.sx-field-scene')?.classList.toggle('is-close', c.zoom >= 1.1);
 }
 function siteFieldCamera(kind, dYaw, dPitch, dZoom) {
   const c = sx.cams[kind]; if (!c) return;
