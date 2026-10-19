@@ -7,12 +7,13 @@ import { RoomEnvironment } from './vendor/three/RoomEnvironment.js';
 const DEG = Math.PI / 180;
 
 /* ---------- материалы ---------- */
-function makeMaterials() {
+function makeMaterials(cheap = false) {
   return {
     metal: new THREE.MeshPhysicalMaterial({ color: 0xe4e5e8, metalness: 1, roughness: 0.2, clearcoat: 0.6, clearcoatRoughness: 0.15 }),
     dark: new THREE.MeshPhysicalMaterial({ color: 0x2a2c31, metalness: 1, roughness: 0.32 }),
     gold: new THREE.MeshPhysicalMaterial({ color: 0xd9b77a, metalness: 1, roughness: 0.24 }),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: 0.04, transmission: 1, thickness: 0.9, ior: 1.5, clearcoat: 1, attenuationColor: new THREE.Color(0xb8ccff), attenuationDistance: 2.4, envMapIntensity: 1.4 }),
+    // В живой сцене стекло без transmission: это отдельный проход рендера, слишком дорогой для слабых машин.
+    glass: cheap ? new THREE.MeshPhysicalMaterial({ color: 0xdfe8ff, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.38, clearcoat: 1, envMapIntensity: 2.2, depthWrite: false }) : new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: 0.04, transmission: 1, thickness: 0.9, ior: 1.5, clearcoat: 1, attenuationColor: new THREE.Color(0xb8ccff), attenuationDistance: 2.4, envMapIntensity: 1.4 }),
     ceramic: new THREE.MeshPhysicalMaterial({ color: 0xf2f0ec, roughness: 0.45, clearcoat: 0.4 }),
     paper: new THREE.MeshPhysicalMaterial({ color: 0xf1ebdf, roughness: 0.8 }),
     leaf: new THREE.MeshPhysicalMaterial({ color: 0x6fae6a, roughness: 0.4, clearcoat: 0.5 }),
@@ -34,7 +35,17 @@ function buildSymbol(type, m) {
   switch (type) {
     case 'prism': add(new THREE.CylinderGeometry(0.5, 0.5, 1.1, 3, 1), m.glass, [0, 0, 0], [0, 0.4, 0]); add(new THREE.CylinderGeometry(0.16, 0.16, 1.12, 3), m.metal, [0, 0, 0], [0, 0.4, 0]); break;
     case 'ring': add(new THREE.TorusGeometry(0.46, 0.13, 48, 128), m.gold, [0, 0, 0], [0.5, 0.3, 0]); break;
-    case 'compass': add(new THREE.CylinderGeometry(0.55, 0.55, 0.12, 64), m.metal, [0, 0, 0], [1.2, 0, 0]); add(new THREE.CylinderGeometry(0.47, 0.47, 0.13, 64), m.ceramic, [0, 0, 0.005], [1.2, 0, 0]); add(new THREE.ConeGeometry(0.09, 0.42, 4), m.red, [0, 0.2, 0.12], [1.2 - Math.PI / 2 + Math.PI / 2, 0, 0]); add(new THREE.ConeGeometry(0.09, 0.42, 4), m.dark, [0, -0.2, -0.05], [1.2 + Math.PI, 0, 0]); break;
+    case 'compass': {
+      const face = new THREE.Group(); face.rotation.x = 1.15; g.add(face);
+      const put = (geo, mat, pos, rot) => { const mesh = new THREE.Mesh(geo, mat); mesh.position.set(...pos); mesh.rotation.set(...rot); face.add(mesh); };
+      put(new THREE.CylinderGeometry(0.56, 0.56, 0.14, 64), m.metal, [0, 0, 0], [0, 0, 0]);
+      put(new THREE.CylinderGeometry(0.48, 0.48, 0.02, 64), m.ceramic, [0, 0.07, 0], [0, 0, 0]);
+      put(new THREE.ConeGeometry(0.07, 0.4, 4), m.red, [0, 0.1, -0.2], [-Math.PI / 2, 0, 0]);
+      put(new THREE.ConeGeometry(0.07, 0.4, 4), m.dark, [0, 0.1, 0.2], [Math.PI / 2, 0, 0]);
+      put(new THREE.CylinderGeometry(0.05, 0.05, 0.06, 24), m.gold, [0, 0.11, 0], [0, 0, 0]);
+      face.rotation.z = 0.5;
+      break;
+    }
     case 'book': add(new THREE.BoxGeometry(0.48, 0.07, 0.68), m.paper, [-0.24, 0, 0], [0, 0, 0.22]); add(new THREE.BoxGeometry(0.48, 0.07, 0.68), m.paper, [0.24, 0, 0], [0, 0, -0.22]); add(new THREE.BoxGeometry(0.5, 0.04, 0.7), m.red, [-0.25, -0.05, 0], [0, 0, 0.22]); add(new THREE.BoxGeometry(0.5, 0.04, 0.7), m.red, [0.25, -0.05, 0], [0, 0, -0.22]); g.rotation.x = 0.5; break;
     case 'sprout': add(new THREE.CylinderGeometry(0.04, 0.05, 0.7, 12), m.leaf, [0, -0.05, 0]); add(new THREE.SphereGeometry(0.22, 32, 16), m.leaf, [-0.18, 0.3, 0], [0, 0, 0.7], [1, 0.45, 0.6]); add(new THREE.SphereGeometry(0.2, 32, 16), m.leaf, [0.17, 0.18, 0], [0, 0, -0.6], [1, 0.45, 0.6]); add(new THREE.CylinderGeometry(0.32, 0.26, 0.26, 48), m.ceramic, [0, -0.45, 0]); break;
     case 'light': add(new THREE.SphereGeometry(0.42, 64, 32), m.glass, [0, 0.12, 0]); add(new THREE.SphereGeometry(0.14, 32, 16), m.glow, [0, 0.12, 0]); add(new THREE.CylinderGeometry(0.2, 0.24, 0.26, 48), m.metal, [0, -0.38, 0]); break;
@@ -50,7 +61,7 @@ function buildSymbol(type, m) {
 
 function baseRenderer(canvas, { alpha = true, lite = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha, antialias: !lite, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lite ? 1 : 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lite ? 1 : 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -84,14 +95,14 @@ function disposeScene(scene) {
 
 /* ---------- снимки символов для разделов «Сейчас» и «Принципы» ---------- */
 let symbolCache = null;
-export async function renderSymbolImages(types) {
+export async function renderSymbolImages(types, { size = 320, format = 'image/png' } = {}) {
   symbolCache = symbolCache || {};
   const need = [...new Set(types)].filter(t => !symbolCache[t]);
   if (!need.length) return symbolCache;
   const canvas = document.createElement('canvas');
   const renderer = baseRenderer(canvas, { alpha: true });
   renderer.setPixelRatio(1);
-  renderer.setSize(320, 320, false);
+  renderer.setSize(size, size, false);
   const scene = new THREE.Scene();
   const { pmrem, env } = lightScene(scene, renderer);
   const m = makeMaterials();
@@ -103,7 +114,7 @@ export async function renderSymbolImages(types) {
     obj.rotation.y += -0.5;
     scene.add(obj);
     renderer.render(scene, camera);
-    symbolCache[type] = canvas.toDataURL('image/png');
+    symbolCache[type] = canvas.toDataURL(format, 0.88);
     scene.remove(obj);
     obj.traverse(o => o.geometry && o.geometry.dispose());
   }
@@ -113,6 +124,33 @@ export async function renderSymbolImages(types) {
 }
 
 /* ---------- сцена идей ---------- */
+// Скульптура для облегчённой сцены — заранее отрендеренная картинка.
+export function renderSculptureImage({ size = 720, format = 'image/webp' } = {}) {
+  const canvas = document.createElement('canvas');
+  const renderer = baseRenderer(canvas, { alpha: true });
+  renderer.setPixelRatio(1); renderer.setSize(size, size, false);
+  const scene = new THREE.Scene();
+  const { pmrem, env } = lightScene(scene, renderer);
+  const m = makeMaterials();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  camera.position.set(0, 1.4, 7.4); camera.lookAt(0, -0.15, 0);
+  const g = buildSculpture(m); scene.add(g);
+  const shadow = softShadow(4.2, 0.75); shadow.position.y = -1.7; scene.add(shadow);
+  renderer.render(scene, camera);
+  const url = canvas.toDataURL(format, 0.9);
+  disposeScene(scene); Object.values(m).forEach(mat => mat.dispose());
+  env.dispose(); pmrem.dispose(); renderer.dispose(); renderer.forceContextLoss();
+  return url;
+}
+function buildSculpture(m) {
+  const sculpture = new THREE.Group();
+  const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(0.62, 0.17, 320, 40, 2, 3), m.metal); knot.rotation.set(0.3, 0.5, 0); sculpture.add(knot);
+  sculpture.add(new THREE.Mesh(new THREE.SphereGeometry(0.62, 96, 48), m.glass));
+  const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.018, 16, 200), m.gold); ringA.rotation.x = Math.PI / 2.3; sculpture.add(ringA);
+  const ringB = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.01, 16, 200), m.metal); ringB.rotation.set(1.2, 0.5, 0); sculpture.add(ringB);
+  return sculpture;
+}
+
 export function mountOrbit(orbit, { lite = false, reduced = false, getCamera }) {
   const canvas = document.createElement('canvas');
   canvas.className = 'sx-orbit-canvas';
@@ -120,7 +158,7 @@ export function mountOrbit(orbit, { lite = false, reduced = false, getCamera }) 
   const renderer = baseRenderer(canvas, { alpha: true, lite });
   const scene = new THREE.Scene();
   const { pmrem, env } = lightScene(scene, renderer);
-  const m = makeMaterials();
+  const m = makeMaterials(true);
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
   const world = new THREE.Group(); scene.add(world);
 

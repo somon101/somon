@@ -121,7 +121,12 @@ function siteSymbol(type, uidSeed = '') {
 function siteVisual(item, seed) {
   return item.image
     ? `<img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.imageAlt || '')}" loading="lazy" decoding="async">`
-    : siteSymbol(item.symbol, seed);
+    : siteSymbol3d(item.symbol);
+}
+// Символы заранее отрендерены в 3D со светом и отражениями (public/img/3d) — браузеру ничего не нужно считать.
+function siteSymbol3d(type) {
+  const safe = Object.hasOwn(SITE_SYMBOLS, type) ? type : 'sphere';
+  return `<img class="sx-symbol-3d" src="img/3d/${safe}.webp" alt="" loading="lazy" decoding="async">`;
 }
 
 /* ---------- разделы ---------- */
@@ -276,9 +281,9 @@ function siteIdeas(d) {
     <header class="sx-head sx-reveal"><p class="sx-eyebrow">Пространство</p><h2 id="sx-ideas-title">Мир моих идей</h2><p class="sx-head-note">Поверните сцену мышью или пальцем, выберите идею. С клавиатуры: стрелки — поворот, + и − — масштаб, 0 — исходный вид.</p></header>
     <div class="sx-orbit ${selected ? 'has-selection' : ''}" id="sx-orbit" tabindex="0" role="group" aria-label="Сцена идей" aria-describedby="sx-ideas-title">
       <div class="sx-orbit-stage" id="sx-orbit-stage">
+        <img class="sx-sculpture-img" src="img/3d/sculpture.webp" alt="" aria-hidden="true" loading="lazy" decoding="async">
         <div class="sx-orbit-world" id="sx-orbit-world">
-          <div class="sx-sculpture" aria-hidden="true"><span class="sx-sc-ring a"></span><span class="sx-sc-ring b"></span><span class="sx-sc-ring c"></span><span class="sx-sc-core"></span><span class="sx-sc-shadow"></span></div>
-          ${nodes}
+                    ${nodes}
         </div>
       </div>
       <div class="sx-scene-controls">
@@ -387,7 +392,6 @@ function siteRerenderSection(id) {
   old.replaceWith(fresh);
   if (sx.observe) sx.observe(fresh);
   if (id === 'ideas' && sx.gl) sx.gl.attach(fresh.querySelector('#sx-orbit'));
-  site3dSymbols(fresh);
   return fresh;
 }
 
@@ -644,9 +648,8 @@ function initSitePage() {
   document.addEventListener('click', e => { if (sx.menuOpen && !e.target.closest('.sx-nav')) siteToggleMenu(); }, { signal });
 
   // Настоящее 3D: грузим модуль, только когда сцена приближается к экрану.
-  site3dSymbols(page);
   const orbitEl = document.getElementById('sx-orbit');
-  if (orbitEl && siteWebGL() && !(navigator.connection && navigator.connection.saveData)) {
+  if (orbitEl && !lite && (navigator.hardwareConcurrency || 0) >= 8 && (navigator.deviceMemory || 8) >= 8 && siteWebGL()) {
     const near = new IntersectionObserver(async entries => {
       if (!entries.some(e => e.isIntersecting)) { if (sx.gl) sx.gl.stop(); return; }
       if (sx.gl) { sx.gl.start(); return; }
@@ -672,16 +675,5 @@ function initSitePage() {
 }
 function siteWebGL() {
   try { const c = document.createElement('canvas'); return Boolean(window.WebGL2RenderingContext && c.getContext('webgl2')); } catch { return false; }
-}
-// Символы занятий и принципов: один раз рендерим 3D-предметы в картинки и подменяем плоские SVG.
-async function site3dSymbols(root) {
-  const holders = [...root.querySelectorAll('.sx-object-visual')].filter(h => h.querySelector('svg.sx-symbol'));
-  if (!holders.length || !siteWebGL()) return;
-  try {
-    const mod = await import('./site-3d.js');
-    const types = holders.map(h => h.dataset.symbol).filter(Boolean);
-    const images = await mod.renderSymbolImages(types);
-    holders.forEach(h => { const url = images[h.dataset.symbol]; if (url && h.isConnected) h.innerHTML = `<img src="${url}" alt="" class="sx-symbol-3d">`; });
-  } catch (e) { console.warn('3D-символы недоступны', e); }
 }
 function destroySitePage() { if (sx.cleanup) { sx.cleanup(); sx.cleanup = null; } }
