@@ -20,7 +20,7 @@ const IDEA_STATUS_LABELS = { conceived: 'Задумана', exploring: 'Иссл
 const CONTACT_KIND_LABELS = { email: 'Почта', phone: 'Телефон', link: 'Ссылка', social: 'Соцсеть', project: 'Проект' };
 
 // Состояние сцен живёт между перерисовками render().
-const sx = { yaw: 0, pitch: -8, zoom: 1, idea: '', now: '', principle: '', event: '', eventReturnY: 0, eventOpener: null, cleanup: null, menuOpen: false };
+const sx = { yaw: 0, pitch: -18, zoom: 1, idea: '', now: '', principle: '', event: '', eventReturnY: 0, eventOpener: null, cleanup: null, menuOpen: false };
 
 const sxReduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sxLite = () => sxReduced() || (navigator.connection && navigator.connection.saveData) || (navigator.hardwareConcurrency || 8) <= 4;
@@ -263,7 +263,7 @@ function siteIdeas(d) {
     const angle = (360 / n) * i;
     const lift = n > 6 ? (i % 2 ? -1 : 1) * 46 : 0;
     const active = selected && selected.id === idea.id;
-    return `<button class="sx-node ${active ? 'is-active' : ''}" type="button" style="--a:${angle}deg;--lift:${lift}px" data-idea="${idea.id}" aria-pressed="${Boolean(active)}" onclick="siteSelect('idea','${idea.id}')">
+    return `<button class="sx-node ${active ? 'is-active' : ''}" type="button" style="--a:${angle}deg;--lift:${lift}px" data-idea="${idea.id}" data-symbol="${idea.image ? '' : idea.symbol}" aria-pressed="${Boolean(active)}" onclick="siteSelect('idea','${idea.id}')">
       <span class="sx-node-face">
         <span class="sx-node-visual">${siteVisual(idea, 'i' + i)}</span>
         <span class="sx-node-title">${escapeHtml(idea.title)}</span>
@@ -297,7 +297,7 @@ function siteField(kind, items, title, eyebrow, id, metaFn) {
   const nodes = items.map((item, i) => {
     const active = selected && selected.id === item.id;
     return `<button class="sx-object ${active ? 'is-active' : ''}" type="button" style="--i:${i}" data-${kind}="${item.id}" aria-pressed="${Boolean(active)}" onclick="siteSelect('${kind}','${item.id}')">
-      <span class="sx-object-visual">${siteVisual(item, kind[0] + i)}</span>
+      <span class="sx-object-visual" data-symbol="${item.image ? '' : item.symbol}">${siteVisual(item, kind[0] + i)}</span>
       <span class="sx-object-copy"><span class="sx-object-title">${escapeHtml(item.title)}</span>${metaFn(item, false)}${item.summary || item.statement ? `<span class="sx-object-sub">${escapeHtml(item.summary || item.statement)}</span>` : ''}</span>
     </button>`;
   }).join('');
@@ -386,6 +386,8 @@ function siteRerenderSection(id) {
   fresh.classList.add('is-visible');
   old.replaceWith(fresh);
   if (sx.observe) sx.observe(fresh);
+  if (id === 'ideas' && sx.gl) sx.gl.attach(fresh.querySelector('#sx-orbit'));
+  site3dSymbols(fresh);
   return fresh;
 }
 
@@ -467,7 +469,7 @@ function siteCamera(dYaw, dPitch, dZoom) {
   sx.zoom = Math.max(0.75, Math.min(1.35, +(sx.zoom + dZoom).toFixed(2)));
   siteApplyCamera();
 }
-function siteResetCamera() { sx.yaw = 0; sx.pitch = -8; sx.zoom = 1; siteApplyCamera(); }
+function siteResetCamera() { sx.yaw = 0; sx.pitch = -18; sx.zoom = 1; siteApplyCamera(); }
 function siteFaceIdea(id) {
   const node = document.querySelector(`.sx-node[data-idea="${id}"]`);
   if (!node) return;
@@ -641,12 +643,45 @@ function initSitePage() {
   }, { signal });
   document.addEventListener('click', e => { if (sx.menuOpen && !e.target.closest('.sx-nav')) siteToggleMenu(); }, { signal });
 
+  // Настоящее 3D: грузим модуль, только когда сцена приближается к экрану.
+  site3dSymbols(page);
+  const orbitEl = document.getElementById('sx-orbit');
+  if (orbitEl && siteWebGL() && !(navigator.connection && navigator.connection.saveData)) {
+    const near = new IntersectionObserver(async entries => {
+      if (!entries.some(e => e.isIntersecting)) { if (sx.gl) sx.gl.stop(); return; }
+      if (sx.gl) { sx.gl.start(); return; }
+      try {
+        const mod = await import('./site-3d.js');
+        if (sx.signal !== signal) return;
+        sx.gl = mod.mountOrbit(document.getElementById('sx-orbit'), { lite, reduced: sxReduced(), getCamera: () => ({ yaw: sx.yaw, pitch: sx.pitch, zoom: sx.zoom, selected: sx.idea }) });
+        sx.gl.start();
+      } catch (e) { console.warn('3D недоступно, остаётся облегчённая сцена', e); }
+    }, { rootMargin: '200px 0px' });
+    near.observe(document.getElementById('site-ideas'));
+    observers.push(near);
+  }
+
   sx.cleanup = () => {
+    if (sx.gl) { sx.gl.dispose(); sx.gl = null; }
     controller.abort();
     observers.forEach(o => o.disconnect());
     cancelAnimationFrame(raf); cancelAnimationFrame(idleRaf); cancelAnimationFrame(resizeRaf);
     sx.signal = null;
     sx.observe = null;
   };
+}
+function siteWebGL() {
+  try { const c = document.createElement('canvas'); return Boolean(window.WebGL2RenderingContext && c.getContext('webgl2')); } catch { return false; }
+}
+// Символы занятий и принципов: один раз рендерим 3D-предметы в картинки и подменяем плоские SVG.
+async function site3dSymbols(root) {
+  const holders = [...root.querySelectorAll('.sx-object-visual')].filter(h => h.querySelector('svg.sx-symbol'));
+  if (!holders.length || !siteWebGL()) return;
+  try {
+    const mod = await import('./site-3d.js');
+    const types = holders.map(h => h.dataset.symbol).filter(Boolean);
+    const images = await mod.renderSymbolImages(types);
+    holders.forEach(h => { const url = images[h.dataset.symbol]; if (url && h.isConnected) h.innerHTML = `<img src="${url}" alt="" class="sx-symbol-3d">`; });
+  } catch (e) { console.warn('3D-символы недоступны', e); }
 }
 function destroySitePage() { if (sx.cleanup) { sx.cleanup(); sx.cleanup = null; } }
