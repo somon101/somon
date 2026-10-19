@@ -313,6 +313,8 @@ function render() {
   `;
   if (state.page === 'post') initViewer();
   if (state.page === 'home') initSitePage(); else destroySitePage();
+  // Гостевые страницы проектов и материалов — в той же тёмной теме, что и главная.
+  document.body.classList.toggle('sx-dark', viewRole() === 'guest' && ['gallery', 'post', 'materials', 'author-profile'].includes(state.page));
   if (state.page === 'site-editor') initSiteEditor(); else siteEditorLeave();
   syncShareCountdown();
 }
