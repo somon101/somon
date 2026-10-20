@@ -5,6 +5,7 @@
 const crypto = require('node:crypto');
 
 const STATUSES = ['draft', 'published', 'hidden'];
+const HERO_VARIANTS = ['classic', 'halo'];
 const SYMBOLS = ['sphere', 'prism', 'ring', 'compass', 'book', 'sprout', 'light', 'bridge', 'key', 'mountain', 'wave', 'spark'];
 const IDEA_STATUSES = ['conceived', 'exploring', 'planned'];
 const CONTACT_KINDS = ['email', 'phone', 'link', 'social', 'project', 'instagram', 'telegram', 'youtube', 'tiktok', 'vk', 'facebook', 'x', 'github', 'linkedin', 'whatsapp'];
@@ -45,7 +46,7 @@ function starterContent() {
   const phrase = text => ({ id: uid(), text, status: 'draft' });
   const principle = (title, symbol) => ({ id: uid(), title, statement: '', details: '', symbol, status: 'draft' });
   return {
-    hero: { characteristics: [] },
+    hero: { characteristics: [], variant: 'classic' },
     projects: { featuredId: '', otherIds: [], stickers: [] },
     about: { phrases: [phrase('Создаю новое'), phrase('Исследую возможности'), phrase('Учусь и развиваюсь')] },
     story: { events: [] },
@@ -86,7 +87,7 @@ function sanitizeContent(raw) {
   const sec = key => (c[key] && typeof c[key] === 'object' ? c[key] : {});
   const status = v => pick(v, STATUSES, 'draft');
   return {
-    hero: { characteristics: list(sec('hero').characteristics, 8, x => (str(x && x.text, 80) ? { id: id(x.id), text: str(x.text, 80), status: status(x.status) } : null)) },
+    hero: { variant: pick(sec('hero').variant, HERO_VARIANTS, 'classic'), characteristics: list(sec('hero').characteristics, 8, x => (str(x && x.text, 80) ? { id: id(x.id), text: str(x.text, 80), status: status(x.status) } : null)) },
     projects: {
       featuredId: str(sec('projects').featuredId, 40),
       otherIds: list(sec('projects').otherIds, 8, v => str(v, 40) || null),
@@ -138,7 +139,7 @@ function publicProjection(content) {
   const c = sanitizeContent(content);
   const pub = items => items.filter(x => x.status === 'published').map(({ status, ...rest }) => rest);
   return {
-    hero: { characteristics: pub(c.hero.characteristics) },
+    hero: { variant: c.hero.variant, characteristics: pub(c.hero.characteristics) },
     projects: c.projects,
     about: { phrases: pub(c.about.phrases) },
     story: { events: pub(c.story.events).filter(e => e.title || e.summary) },

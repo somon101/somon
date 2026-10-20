@@ -470,7 +470,12 @@ function seSectionPanel() {
   } else {
     const cfg = SE_LISTS[section];
     const list = c[section][cfg.key];
-    body = `${section === 'contacts' ? `<div class="form-group"><label for="se-contacts-heading">Крупная фраза</label><input id="se-contacts-heading" type="text" maxlength="120" placeholder="Будем на связи" value="${seAttr(c.contacts.heading)}" oninput="seSetSection('contacts','heading',this.value)"></div>` : ''}
+    const variant = c.hero.variant === 'halo' ? 'halo' : 'classic';
+    const variantPicker = section === 'hero' ? `<fieldset class="se-variants"><legend>Вариант главной сцены</legend>
+      <label class="se-variant ${variant === 'classic' ? 'is-on' : ''}"><input type="radio" name="hero-variant" value="classic" ${variant === 'classic' ? 'checked' : ''} onchange="seSetHeroVariant('classic')"><b>Классическая</b><small>Крупное имя слева, портрет справа.</small></label>
+      <label class="se-variant ${variant === 'halo' ? 'is-on' : ''}"><input type="radio" name="hero-variant" value="halo" ${variant === 'halo' ? 'checked' : ''} onchange="seSetHeroVariant('halo')"><b>Портрет в кольце</b><small>Портрет по центру, вокруг — стеклянные панели с разделами и проектами.</small></label>
+      <small class="se-hint">Выбор применится после «Опубликовать». Быстро посмотреть вариант на сайте: добавьте к адресу <code>?hero=halo</code> или <code>?hero=classic</code>.</small></fieldset>` : '';
+    body = `${variantPicker}${section === 'contacts' ? `<div class="form-group"><label for="se-contacts-heading">Крупная фраза</label><input id="se-contacts-heading" type="text" maxlength="120" placeholder="Будем на связи" value="${seAttr(c.contacts.heading)}" oninput="seSetSection('contacts','heading',this.value)"></div>` : ''}
       <ul class="se-items">${list.map((item, i) => seItemHTML(section, item, i, list.length)).join('')}</ul>
       ${list.length ? '' : '<p class="se-muted">Пока пусто — раздел не показывается посетителям.</p>'}
       <button class="btn btn-ghost" type="button" onclick="seAdd('${section}')">+ Добавить ${cfg.noun}</button>`;
@@ -494,6 +499,11 @@ async function seStickerUpload(input, i) {
   const file = input.files[0]; input.value = '';
   try { if (note) note.textContent = 'Загрузка…'; seSticker('image', i, await seUpload(file)); }
   catch (e) { if (note) { note.textContent = e.message; note.classList.add('is-error'); } }
+}
+function seSetHeroVariant(value) {
+  seSnapshot(false);
+  se.content.hero.variant = value === 'halo' ? 'halo' : 'classic';
+  seChanged(true);
 }
 function seSetProject(action, a, b) {
   const p = se.content.projects;

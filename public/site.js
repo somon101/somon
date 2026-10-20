@@ -50,7 +50,7 @@ function sitePublicView(content) {
   if (!content) return null;
   const pub = items => (Array.isArray(items) ? items : []).filter(item => item && item.status === 'published');
   return {
-    hero: { characteristics: pub(content.hero?.characteristics) },
+    hero: { variant: content.hero?.variant === 'halo' ? 'halo' : 'classic', characteristics: pub(content.hero?.characteristics) },
     projects: content.projects || { featuredId: '', otherIds: [], stickers: [] },
     about: { phrases: pub(content.about?.phrases) },
     story: { events: pub(content.story?.events).filter(e => e.title || e.summary) },
@@ -64,6 +64,8 @@ function sitePublicView(content) {
 function siteData() {
   const site = state.site || {};
   return {
+    // ?hero=halo / ?hero=classic — быстрый просмотр варианта без публикации
+    heroVariant: ['classic', 'halo'].includes(new URLSearchParams(location.search).get('hero')) ? new URLSearchParams(location.search).get('hero') : (site.hero?.variant === 'halo' ? 'halo' : 'classic'),
     characteristics: site.hero?.characteristics || [],
     projects: site.projects || { featuredId: '', otherIds: [] },
     phrases: site.about?.phrases || [],
@@ -163,7 +165,62 @@ function siteNav(sections) {
   </nav>`;
 }
 
+// Вариант «Портрет в кольце»: портрет по центру, вокруг — стеклянные панели с разделами и проектами.
+function siteHeroHalo(d) {
+  const author = getPublicAuthor();
+  const name = (state.publicAuthor && state.publicAuthor.name) || '';
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const nameHTML = words.length > 1
+    ? `${escapeHtml(words.slice(0, -1).join(' '))} <em>${escapeHtml(words[words.length - 1])}</em>`
+    : escapeHtml(words[0] || 'Портфолио');
+  const visibleProjects = state.posts.filter(p => p.visible);
+  const sections = [
+    visibleProjects.length && { id: 'projects', sym: 'prism', label: 'Проекты', sub: `${visibleProjects.length} ${plural(visibleProjects.length, 'проект', 'проекта', 'проектов')}` },
+    d.events.length && { id: 'story', sym: 'book', label: 'Моя история', sub: `${d.events.length} ${plural(d.events.length, 'событие', 'события', 'событий')}` },
+    d.ideas.length && { id: 'ideas', sym: 'spark', label: 'Мир идей', sub: `${d.ideas.length} ${plural(d.ideas.length, 'идея', 'идеи', 'идей')}` },
+    d.principles.length && { id: 'principles', sym: 'compass', label: 'Принципы', sub: `${d.principles.length} ${plural(d.principles.length, 'принцип', 'принципа', 'принципов')}` },
+  ].filter(Boolean);
+  const { main, others } = siteFeaturedProjects(d.projects);
+  const photos = [main, ...others].filter(Boolean).map(p => ({ title: p.title, cover: projectCover(p) })).filter(p => p.cover).slice(0, 2);
+  // Чередуем панели-разделы и фотографии проектов вокруг кольца.
+  const panels = [];
+  const queue = [...sections];
+  const photoQueue = [...photos];
+  while (queue.length || photoQueue.length) {
+    if (queue.length) panels.push({ type: 'link', ...queue.shift() });
+    if (photoQueue.length) panels.push({ type: 'photo', ...photoQueue.shift() });
+  }
+  // Панели раскладываем дугой перед портретом (от -58° до +58°): все читаются, ничего не прячется за спиной.
+  const angle = i => (panels.length === 1 ? 0 : -58 + i * (116 / (panels.length - 1))).toFixed(1);
+  const ring = panels.map((p, i) => p.type === 'link'
+    ? `<a class="sx-halo-panel" href="#site-${p.id}" data-sx-link-to="${p.id}" onclick="siteGoTo(event,'${p.id}')" style="--a:${angle(i)}deg"><img class="sx-halo-obj" src="img/3d/${p.sym}.webp" alt="" decoding="async"><span><b>${p.label}</b><small>${p.sub}</small></span></a>`
+    : `<a class="sx-halo-panel sx-halo-photo" href="#site-projects" onclick="siteGoTo(event,'projects')" aria-label="Проект: ${escapeHtml(p.title || '')}" style="--a:${angle(i)}deg"><img src="${escapeHtml(p.cover.url)}" alt="" decoding="async"></a>`).join('');
+  const cards = d.characteristics.slice(0, 2);
+  const hint = !sxStore.get('sx-visited') ? `<div class="sx-scroll-hint" id="sx-scroll-hint"><span>Прокрутите, чтобы исследовать</span><svg viewBox="0 0 12 40" aria-hidden="true"><path d="M6 0V38M1 33l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1"/></svg></div>` : '';
+  return `<section class="sx-section sx-hero sx-halo" id="site-top" data-sx-section="top" aria-labelledby="sx-hero-title">
+    <div class="sx-halo-head">
+      <p class="sx-eyebrow">Портфолио</p>
+      <h1 class="sx-halo-name" id="sx-hero-title">${nameHTML}</h1>
+      ${author.bio ? `<p class="sx-halo-lead">${escapeHtml(author.bio)}</p>` : ''}
+      <div class="sx-halo-cta">
+        ${visibleProjects.length ? `<a class="sx-pill" href="#site-projects" onclick="siteGoTo(event,'projects')"><span>Смотреть проекты</span><span class="sx-pill-icon" aria-hidden="true">→</span></a>` : ''}
+        ${d.events.length ? `<a class="sx-pill sx-pill-ghost" href="#site-story" onclick="siteGoTo(event,'story')"><span>Моя история</span><span class="sx-pill-icon" aria-hidden="true">→</span></a>` : ''}
+      </div>
+    </div>
+    <div class="sx-halo-stage">
+      ${cards.length ? `<svg class="sx-halo-lines" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true"><path d="M250 120C330 170 380 260 440 330"/><path d="M750 190C690 230 640 280 590 340"/></svg>` : ''}
+      ${cards[0] ? `<div class="sx-halo-card sx-halo-card-l"><i aria-hidden="true"></i><p>${escapeHtml(cards[0].text)}</p></div>` : ''}
+      ${cards[1] ? `<div class="sx-halo-card sx-halo-card-r"><i aria-hidden="true"></i><p>${escapeHtml(cards[1].text)}</p></div>` : ''}
+      <div class="sx-halo-world">
+        ${author.photo ? `<div class="sx-halo-portrait"><img src="${escapeHtml(author.photo)}" alt="${escapeHtml(name ? `Портрет: ${name}` : 'Портрет автора')}" style="object-position:${getProfilePhotoPosition(author).x}% ${getProfilePhotoPosition(author).y}%" fetchpriority="high"></div>` : ''}
+        <nav class="sx-halo-ring" aria-label="Быстрые переходы">${ring}</nav>
+      </div>
+    </div>
+    ${hint}
+  </section>`;
+}
 function siteHero(d) {
+  if (d.heroVariant === 'halo') return siteHeroHalo(d);
   const author = getPublicAuthor();
   const name = (state.publicAuthor && state.publicAuthor.name) || '';
   const words = name.trim().split(/\s+/).filter(Boolean);

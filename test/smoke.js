@@ -153,6 +153,15 @@ async function main() {
   check('site: @имя собирается в ссылку (Instagram, YouTube, WhatsApp)', socialUrls.instagram === 'https://instagram.com/my.name' && socialUrls.youtube === 'https://youtube.com/@chan' && socialUrls.whatsapp === 'https://wa.me/992901234567');
   check('site: полная ссылка Telegram сохраняется', socialUrls.telegram === 'https://t.me/someone');
   check('site: опасное и неправильное значение соцсети отброшено', !('github' in socialUrls) && !('tiktok' in socialUrls));
+  // Вариант главной сцены: допустимы только classic и halo
+  const withVariant = (await (await fetch(base + '/api/site/draft', { headers: { Cookie: 'sid=' + sid } })).json()).content;
+  check('site: по умолчанию вариант главной — classic', withVariant.hero.variant === 'classic');
+  withVariant.hero.variant = 'halo';
+  await fetch(base + '/api/site/publish', json('POST', { content: withVariant, confirm: true }));
+  check('site: вариант halo публикуется', (await (await fetch(base + '/api/site')).json()).site.hero.variant === 'halo');
+  withVariant.hero.variant = '<script>';
+  await fetch(base + '/api/site/publish', json('POST', { content: withVariant, confirm: true }));
+  check('site: неизвестный вариант заменяется на classic', (await (await fetch(base + '/api/site')).json()).site.hero.variant === 'classic');
   const fakeImage = new FormData();
   fakeImage.append('file', new Blob(['not an image'], { type: 'image/png' }), 'fake.png');
   r = await fetch(base + '/api/site/upload', { method: 'POST', headers: { Cookie: 'sid=' + sid }, body: fakeImage });
