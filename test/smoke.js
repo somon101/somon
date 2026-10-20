@@ -162,6 +162,20 @@ async function main() {
   withVariant.hero.variant = '<script>';
   await fetch(base + '/api/site/publish', json('POST', { content: withVariant, confirm: true }));
   check('site: неизвестный вариант заменяется на classic', (await (await fetch(base + '/api/site')).json()).site.hero.variant === 'classic');
+  // Кольцо на главной: свои панели, проверка ссылок, черновики скрыты
+  const withRing = (await (await fetch(base + '/api/site/draft', { headers: { Cookie: 'sid=' + sid } })).json()).content;
+  withRing.ring.items = [
+    { kind: 'custom', label: 'Моя панель', sub: 'Подпись', symbol: 'key', url: 'https://example.com/x', status: 'published' },
+    { kind: 'custom', label: 'Опасная', url: 'javascript:alert(1)', status: 'published' },
+    { kind: 'section', section: 'story', status: 'published' },
+    { kind: 'section', section: '<bad>', status: 'published' },
+    { kind: 'custom', label: 'Черновик', status: 'draft' },
+  ];
+  await fetch(base + '/api/site/publish', json('POST', { content: withRing, confirm: true }));
+  const ringPub = (await (await fetch(base + '/api/site')).json()).site.ring.items;
+  check('site: в кольцо попадают только опубликованные панели', ringPub.length === 4 && !ringPub.some(i => i.label === 'Черновик'));
+  check('site: ссылка панели http(s) сохраняется, javascript: отбрасывается', ringPub[0].url === 'https://example.com/x' && ringPub[1].url === '');
+  check('site: неизвестный раздел панели заменяется на projects', ringPub[3].section === 'projects');
   const fakeImage = new FormData();
   fakeImage.append('file', new Blob(['not an image'], { type: 'image/png' }), 'fake.png');
   r = await fetch(base + '/api/site/upload', { method: 'POST', headers: { Cookie: 'sid=' + sid }, body: fakeImage });

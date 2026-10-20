@@ -51,6 +51,7 @@ function sitePublicView(content) {
   const pub = items => (Array.isArray(items) ? items : []).filter(item => item && item.status === 'published');
   return {
     hero: { variant: content.hero?.variant === 'halo' ? 'halo' : 'classic', characteristics: pub(content.hero?.characteristics) },
+    ring: { items: pub(content.ring?.items) },
     projects: content.projects || { featuredId: '', otherIds: [], stickers: [] },
     about: { phrases: pub(content.about?.phrases) },
     story: { events: pub(content.story?.events).filter(e => e.title || e.summary) },
@@ -66,6 +67,7 @@ function siteData() {
   return {
     // ?hero=halo / ?hero=classic — быстрый просмотр варианта без публикации
     heroVariant: ['classic', 'halo'].includes(new URLSearchParams(location.search).get('hero')) ? new URLSearchParams(location.search).get('hero') : (site.hero?.variant === 'halo' ? 'halo' : 'classic'),
+    ring: site.ring?.items || [],
     characteristics: site.hero?.characteristics || [],
     projects: site.projects || { featuredId: '', otherIds: [] },
     phrases: site.about?.phrases || [],
@@ -165,7 +167,59 @@ function siteNav(sections) {
   </nav>`;
 }
 
-// Вариант «Портрет в кольце»: портрет по центру, вокруг — стеклянные панели с разделами и проектами.
+// Вариант «Портрет в кольце»: портрет по центру, вокруг — вращающееся кольцо стеклянных панелей.
+const SITE_RING_SECTIONS = {
+  projects: { sym: 'prism', label: 'Проекты' }, about: { sym: 'sphere', label: 'Обо мне' }, story: { sym: 'book', label: 'Моя история' },
+  ideas: { sym: 'spark', label: 'Мир идей' }, now: { sym: 'sprout', label: 'Чем живу' }, principles: { sym: 'compass', label: 'Принципы' }, contacts: { sym: 'key', label: 'Контакты' },
+};
+function siteRingSectionInfo(id, d) {
+  const n = { projects: state.posts.filter(p => p.visible).length, about: d.phrases.length, story: d.events.length, ideas: d.ideas.length, now: d.now.length, principles: d.principles.length, contacts: (d.contacts.items || []).length }[id] || 0;
+  const subs = {
+    projects: `${n} ${plural(n, 'проект', 'проекта', 'проектов')}`, story: `${n} ${plural(n, 'событие', 'события', 'событий')}`, ideas: `${n} ${plural(n, 'идея', 'идеи', 'идей')}`,
+    principles: `${n} ${plural(n, 'принцип', 'принципа', 'принципов')}`, now: `${n} ${plural(n, 'занятие', 'занятия', 'занятий')}`, about: '', contacts: '',
+  };
+  return { present: n > 0, sub: subs[id] || '' };
+}
+// Панели кольца: то, что выбрал автор; если ничего не выбрано — подбираем автоматически.
+function siteHaloPanels(d) {
+  const visible = state.posts.filter(p => p.visible);
+  const manual = (d.ring || []).map(item => {
+    if (item.kind === 'project') {
+      const p = visible.find(x => String(x.id) === String(item.projectId));
+      const cover = p && projectCover(p);
+      return p && cover ? { type: 'photo', go: `project:${p.id}`, title: item.label || p.title, sub: item.sub, image: cover.url } : null;
+    }
+    if (item.kind === 'section') {
+      const meta = SITE_RING_SECTIONS[item.section];
+      const info = siteRingSectionInfo(item.section, d);
+      return meta && info.present ? { type: 'link', go: `section:${item.section}`, sym: meta.sym, title: item.label || meta.label, sub: item.sub || info.sub } : null;
+    }
+    if (!item.label && !item.image) return null;
+    const go = item.url ? `url:${item.url}` : '';
+    return item.image ? { type: 'photo', go, url: item.url, title: item.label, sub: item.sub, image: item.image } : { type: 'link', go, url: item.url, sym: item.symbol, title: item.label, sub: item.sub };
+  }).filter(Boolean);
+  if (manual.length) return manual;
+  const sections = ['projects', 'story', 'ideas', 'principles'].map(id => ({ id, info: siteRingSectionInfo(id, d) })).filter(x => x.info.present)
+    .map(x => ({ type: 'link', go: `section:${x.id}`, sym: SITE_RING_SECTIONS[x.id].sym, title: SITE_RING_SECTIONS[x.id].label, sub: x.info.sub }));
+  const { main, others } = siteFeaturedProjects(d.projects);
+  const photos = [main, ...others].filter(Boolean).map(p => ({ p, cover: projectCover(p) })).filter(x => x.cover).slice(0, 2)
+    .map(x => ({ type: 'photo', go: `project:${x.p.id}`, title: x.p.title, image: x.cover.url }));
+  const auto = [];
+  while (sections.length || photos.length) { if (sections.length) auto.push(sections.shift()); if (photos.length) auto.push(photos.shift()); }
+  return auto;
+}
+function siteHaloPanelHTML(p, i, step, dup) {
+  const style = `style="--a:${(step * i).toFixed(2)}deg"`;
+  const aria = p.type === 'photo' ? `aria-label="${escapeHtml(p.title || 'Панель')}"` : '';
+  const inner = p.type === 'photo'
+    ? `<img src="${escapeHtml(p.image)}" alt="" decoding="async">${p.title ? `<span class="sx-halo-cap"><b>${escapeHtml(p.title)}</b>${p.sub ? `<small>${escapeHtml(p.sub)}</small>` : ''}</span>` : ''}`
+    : `<img class="sx-halo-obj" src="img/3d/${Object.hasOwn(SITE_SYMBOLS, p.sym) ? p.sym : 'sphere'}.webp" alt="" decoding="async"><span><b>${escapeHtml(p.title || '')}</b>${p.sub ? `<small>${escapeHtml(p.sub)}</small>` : ''}</span>`;
+  const cls = `sx-halo-panel ${p.type === 'photo' ? 'sx-halo-photo' : ''}`;
+  const common = `class="${cls}" data-i="${i}" data-go="${escapeHtml(p.go || '')}" ${style} onclick="siteHaloClick(event,this)" ${dup ? 'aria-hidden="true" tabindex="-1"' : aria}`;
+  if (p.go && p.go.startsWith('url:')) return `<a ${common} href="${escapeHtml(p.go.slice(4))}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
+  if (p.go) return `<a ${common} href="#">${inner}</a>`;
+  return `<div ${common}>${inner}</div>`;
+}
 function siteHeroHalo(d) {
   const author = getPublicAuthor();
   const name = (state.publicAuthor && state.publicAuthor.name) || '';
@@ -174,27 +228,11 @@ function siteHeroHalo(d) {
     ? `${escapeHtml(words.slice(0, -1).join(' '))} <em>${escapeHtml(words[words.length - 1])}</em>`
     : escapeHtml(words[0] || 'Портфолио');
   const visibleProjects = state.posts.filter(p => p.visible);
-  const sections = [
-    visibleProjects.length && { id: 'projects', sym: 'prism', label: 'Проекты', sub: `${visibleProjects.length} ${plural(visibleProjects.length, 'проект', 'проекта', 'проектов')}` },
-    d.events.length && { id: 'story', sym: 'book', label: 'Моя история', sub: `${d.events.length} ${plural(d.events.length, 'событие', 'события', 'событий')}` },
-    d.ideas.length && { id: 'ideas', sym: 'spark', label: 'Мир идей', sub: `${d.ideas.length} ${plural(d.ideas.length, 'идея', 'идеи', 'идей')}` },
-    d.principles.length && { id: 'principles', sym: 'compass', label: 'Принципы', sub: `${d.principles.length} ${plural(d.principles.length, 'принцип', 'принципа', 'принципов')}` },
-  ].filter(Boolean);
-  const { main, others } = siteFeaturedProjects(d.projects);
-  const photos = [main, ...others].filter(Boolean).map(p => ({ title: p.title, cover: projectCover(p) })).filter(p => p.cover).slice(0, 2);
-  // Чередуем панели-разделы и фотографии проектов вокруг кольца.
-  const panels = [];
-  const queue = [...sections];
-  const photoQueue = [...photos];
-  while (queue.length || photoQueue.length) {
-    if (queue.length) panels.push({ type: 'link', ...queue.shift() });
-    if (photoQueue.length) panels.push({ type: 'photo', ...photoQueue.shift() });
-  }
-  // Панели раскладываем дугой перед портретом (от -58° до +58°): все читаются, ничего не прячется за спиной.
-  const angle = i => (panels.length === 1 ? 0 : -58 + i * (116 / (panels.length - 1))).toFixed(1);
-  const ring = panels.map((p, i) => p.type === 'link'
-    ? `<a class="sx-halo-panel" href="#site-${p.id}" data-sx-link-to="${p.id}" onclick="siteGoTo(event,'${p.id}')" style="--a:${angle(i)}deg"><img class="sx-halo-obj" src="img/3d/${p.sym}.webp" alt="" decoding="async"><span><b>${p.label}</b><small>${p.sub}</small></span></a>`
-    : `<a class="sx-halo-panel sx-halo-photo" href="#site-projects" onclick="siteGoTo(event,'projects')" aria-label="Проект: ${escapeHtml(p.title || '')}" style="--a:${angle(i)}deg"><img src="${escapeHtml(p.cover.url)}" alt="" decoding="async"></a>`).join('');
+  const panels = siteHaloPanels(d);
+  // Чтобы кольцо выглядело полным, добиваем круг копиями панелей до 12 мест (копии скрыты от читалок и фокуса).
+  const slotCount = panels.length ? Math.ceil(12 / panels.length) * panels.length : 0;
+  const step = slotCount ? 360 / slotCount : 0;
+  const ring = Array.from({ length: slotCount }, (_, i) => siteHaloPanelHTML(panels[i % panels.length], i, step, i >= panels.length)).join('');
   const cards = d.characteristics.slice(0, 2);
   const hint = !sxStore.get('sx-visited') ? `<div class="sx-scroll-hint" id="sx-scroll-hint"><span>Прокрутите, чтобы исследовать</span><svg viewBox="0 0 12 40" aria-hidden="true"><path d="M6 0V38M1 33l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1"/></svg></div>` : '';
   return `<section class="sx-section sx-hero sx-halo" id="site-top" data-sx-section="top" aria-labelledby="sx-hero-title">
@@ -207,7 +245,7 @@ function siteHeroHalo(d) {
         ${d.events.length ? `<a class="sx-pill sx-pill-ghost" href="#site-story" onclick="siteGoTo(event,'story')"><span>Моя история</span><span class="sx-pill-icon" aria-hidden="true">→</span></a>` : ''}
       </div>
     </div>
-    <div class="sx-halo-stage">
+    <div class="sx-halo-stage" tabindex="${panels.length > 1 ? 0 : -1}" role="group" aria-label="Карусель быстрых переходов. Перетаскивайте или используйте стрелки.">
       ${cards.length ? `<svg class="sx-halo-lines" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true"><path d="M250 120C330 170 380 260 440 330"/><path d="M750 190C690 230 640 280 590 340"/></svg>` : ''}
       ${cards[0] ? `<div class="sx-halo-card sx-halo-card-l"><i aria-hidden="true"></i><p>${escapeHtml(cards[0].text)}</p></div>` : ''}
       ${cards[1] ? `<div class="sx-halo-card sx-halo-card-r"><i aria-hidden="true"></i><p>${escapeHtml(cards[1].text)}</p></div>` : ''}
@@ -215,9 +253,92 @@ function siteHeroHalo(d) {
         ${author.photo ? `<div class="sx-halo-portrait"><img src="${escapeHtml(author.photo)}" alt="${escapeHtml(name ? `Портрет: ${name}` : 'Портрет автора')}" style="object-position:${getProfilePhotoPosition(author).x}% ${getProfilePhotoPosition(author).y}%" fetchpriority="high"></div>` : ''}
         <nav class="sx-halo-ring" aria-label="Быстрые переходы">${ring}</nav>
       </div>
+      ${panels.length > 1 ? `<div class="sx-halo-arrows"><button type="button" onclick="siteHaloStep(-1)" aria-label="Предыдущая панель">‹</button><button type="button" onclick="siteHaloStep(1)" aria-label="Следующая панель">›</button></div>` : ''}
     </div>
     ${hint}
   </section>`;
+}
+// Клик по панели: боковая выезжает вперёд, передняя — открывается.
+function siteHaloClick(event, el) {
+  const ctl = sx.haloCtl;
+  if (ctl && ctl.active && !el.classList.contains('is-front')) { event.preventDefault(); ctl.focusPanel(el); return; }
+  const go = el.dataset.go || '';
+  if (go.startsWith('section:')) siteGoTo(event, go.slice(8));
+  else if (go.startsWith('project:')) { event.preventDefault(); openPost(go.slice(8)); }
+  else if (!go) event.preventDefault();
+}
+function siteHaloStep(dir) { if (sx.haloCtl) sx.haloCtl.step(dir, true); }
+
+// Вращение кольца: перетаскивание, кнопки, стрелки, автопрокрутка (только на мощных устройствах).
+function siteInitHalo(page, signal, lite) {
+  sx.haloCtl = null;
+  const stage = page.querySelector('.sx-halo-stage');
+  const ring = page.querySelector('.sx-halo-ring');
+  if (!stage || !ring) return;
+  const panels = [...ring.querySelectorAll('.sx-halo-panel')];
+  const n = panels.length;
+  const mq = window.matchMedia('(max-width: 860px)');
+  if (!n) return;
+  const stepDeg = 360 / n;
+  let yaw = 0, dragging = false, moved = false, startX = 0, startYaw = 0, lastX = 0, lastT = 0, vel = 0, pausedUntil = 0;
+  const ctl = { active: !mq.matches };
+  const frontIndex = () => ((Math.round(-yaw / stepDeg) % n) + n) % n;
+  const mark = () => { const f = frontIndex(); panels.forEach((p, i) => p.classList.toggle('is-front', i === f)); };
+  const apply = animate => {
+    ring.style.transition = animate && !sxReduced() ? 'transform 0.8s cubic-bezier(0.32, 0.72, 0, 1)' : 'none';
+    ring.style.transform = `rotateX(-7deg) rotateY(${yaw}deg)`;
+    mark();
+  };
+  const snapTo = i => { // ближайший оборот к нужной панели
+    let target = -i * stepDeg;
+    while (target - yaw > 180) target -= 360;
+    while (target - yaw < -180) target += 360;
+    yaw = target;
+  };
+  ctl.step = (dir, user) => { yaw = (Math.round(yaw / stepDeg) - dir) * stepDeg; if (user) pausedUntil = Date.now() + 12000; apply(true); };
+  ctl.focusPanel = el => { snapTo(panels.indexOf(el)); pausedUntil = Date.now() + 12000; apply(true); };
+  sx.haloCtl = ctl;
+  const refresh = () => { ctl.active = !mq.matches; if (!ctl.active) { ring.style.transform = ''; ring.style.transition = ''; } else apply(false); };
+  mq.addEventListener('change', refresh, { signal });
+  if (ctl.active) apply(false);
+
+  stage.addEventListener('pointerdown', e => {
+    if (!ctl.active || e.target.closest('.sx-halo-arrows')) return;
+    dragging = true; moved = false; startX = lastX = e.clientX; startYaw = yaw; vel = 0; lastT = performance.now();
+  }, { signal });
+  stage.addEventListener('pointermove', e => {
+    if (!dragging || !ctl.active) return;
+    const dx = e.clientX - startX;
+    if (!moved && Math.abs(dx) < 6) return;
+    if (!moved) { moved = true; try { stage.setPointerCapture(e.pointerId); } catch {} stage.classList.add('is-dragging'); }
+    const now = performance.now();
+    vel = (e.clientX - lastX) / Math.max(1, now - lastT) * 0.4; lastX = e.clientX; lastT = now;
+    yaw = startYaw + dx * 0.4;
+    apply(false);
+  }, { signal });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false; stage.classList.remove('is-dragging');
+    if (moved) { yaw += Math.max(-stepDeg, Math.min(stepDeg, vel * 120)); yaw = Math.round(yaw / stepDeg) * stepDeg; pausedUntil = Date.now() + 12000; apply(true); }
+  };
+  stage.addEventListener('pointerup', end, { signal });
+  stage.addEventListener('pointercancel', end, { signal });
+  // После перетаскивания клик по панели не срабатывает.
+  stage.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, { signal, capture: true });
+  stage.addEventListener('keydown', e => {
+    if (!ctl.active) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); ctl.step(-1, true); } else if (e.key === 'ArrowRight') { e.preventDefault(); ctl.step(1, true); }
+  }, { signal });
+  // Табуляцией можно дойти до любой панели — кольцо само повернётся к ней.
+  ring.addEventListener('focusin', e => { const el = e.target.closest('.sx-halo-panel'); if (el && ctl.active && !el.classList.contains('is-front')) ctl.focusPanel(el); }, { signal });
+  // Мягкая автопрокрутка: раз в 5 с на шаг, пока раздел виден и посетитель ничего не трогает.
+  if (!lite && !sxReduced() && n > 2) {
+    const timer = setInterval(() => {
+      if (!ctl.active || dragging || Date.now() < pausedUntil || !page.querySelector('.sx-hero.is-visible') || stage.matches(':hover, :focus-within')) return;
+      ctl.step(1, false);
+    }, 5000);
+    signal.addEventListener('abort', () => clearInterval(timer));
+  }
 }
 function siteHero(d) {
   if (d.heroVariant === 'halo') return siteHeroHalo(d);
@@ -862,6 +983,7 @@ function initSitePage() {
   }
 
   page.querySelectorAll('.sx-field-scene').forEach(scene => siteInitField(scene, signal));
+  siteInitHalo(page, signal, lite);
   siteDrawTimeline();
   let resizeRaf = 0;
   window.addEventListener('resize', () => { cancelAnimationFrame(resizeRaf); resizeRaf = requestAnimationFrame(siteDrawTimeline); }, { passive: true, signal });

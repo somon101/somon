@@ -3,6 +3,7 @@
 
 const SE_SECTIONS = [
   { id: 'hero', label: 'Главная сцена' },
+  { id: 'ring', label: 'Кольцо на главной' },
   { id: 'projects', label: 'Избранные проекты' },
   { id: 'about', label: 'Обо мне' },
   { id: 'story', label: 'Моя история' },
@@ -14,6 +15,7 @@ const SE_SECTIONS = [
 // Где лежит список элементов раздела и как называется новый элемент.
 const SE_LISTS = {
   hero: { key: 'characteristics', noun: 'характеристику', blank: () => ({ text: '' }) },
+  ring: { key: 'items', noun: 'панель', blank: () => ({ kind: 'section', section: 'projects', projectId: '', label: '', sub: '', symbol: 'sphere', image: '', imageAlt: '', url: '' }) },
   about: { key: 'phrases', noun: 'фразу', blank: () => ({ text: '' }) },
   story: { key: 'events', noun: 'событие', blank: () => ({ date: '', dateEnd: '', period: '', title: '', summary: '', details: '', image: '', imageAlt: '', images: [] }) },
   ideas: { key: 'items', noun: 'идею', blank: () => ({ title: '', summary: '', details: '', category: '', symbol: 'sphere', image: '', imageAlt: '', ideaStatus: 'conceived' }) },
@@ -205,7 +207,7 @@ function seDiff() {
   const label = item => item.title || item.text || item.label || item.value || 'Без названия';
   const groups = [
     ['Характеристики', 'hero', 'characteristics'], ['Фразы «Обо мне»', 'about', 'phrases'], ['События истории', 'story', 'events'],
-    ['Идеи', 'ideas', 'items'], ['Текущие занятия', 'now', 'items'], ['Принципы', 'principles', 'items'], ['Контакты', 'contacts', 'items'],
+    ['Кольцо на главной', 'ring', 'items'], ['Идеи', 'ideas', 'items'], ['Текущие занятия', 'now', 'items'], ['Принципы', 'principles', 'items'], ['Контакты', 'contacts', 'items'],
   ];
   const changes = [];
   for (const [name, section, key] of groups) {
@@ -358,7 +360,9 @@ function seContactCheck(item) {
   try { const u = new URL(v); return ['http:', 'https:'].includes(u.protocol) ? '' : 'Ссылка должна начинаться с http:// или https://'; } catch { return 'Ссылка должна начинаться с http:// или https://'; }
 }
 
+const SE_RING_SECTION_NAMES = { projects: 'Проекты', about: 'Обо мне', story: 'Моя история', ideas: 'Мир идей', now: 'Чем я сейчас живу', principles: 'Мои принципы', contacts: 'Контакты' };
 function seItemTitle(section, item) {
+  if (section === 'ring') return item.label || (item.kind === 'project' ? `Проект: ${(state.posts.find(p => String(p.id) === String(item.projectId)) || {}).title || 'не выбран'}` : item.kind === 'custom' ? 'Своя панель' : `Раздел: ${SE_RING_SECTION_NAMES[item.section] || ''}`);
   return item.title || item.text || item.label || item.value || `Новый элемент`;
 }
 function seItemFields(section, item) {
@@ -392,6 +396,17 @@ function seItemFields(section, item) {
       ${seInput(section, item, 'statement', 'Краткая формулировка', { textarea: true, rows: 2, max: 300 })}
       ${seInput(section, item, 'details', 'Подробное объяснение', { textarea: true, rows: 5, max: 4000 })}
       ${seSymbolPicker(section, item)}`;
+    case 'ring': {
+      const kind = item.kind || 'section';
+      const projectNames = { '': 'Выберите проект…' };
+      state.posts.filter(p => p.visible).forEach(p => { projectNames[String(p.id)] = p.title || 'Без названия'; });
+      return `${seSelect(section, item, 'kind', 'Что показать', { section: 'Раздел сайта', project: 'Проект', custom: 'Своя панель' })}
+        ${kind === 'section' ? seSelect(section, item, 'section', 'Раздел', SE_RING_SECTION_NAMES) : ''}
+        ${kind === 'project' ? seSelect(section, item, 'projectId', 'Проект (виден гостям)', projectNames) : ''}
+        ${seInput(section, item, 'label', kind === 'custom' ? 'Название' : 'Название (необязательно)', { max: 40, hint: kind === 'custom' ? '' : 'Если пусто — возьмём название раздела или проекта.' })}
+        ${seInput(section, item, 'sub', 'Подпись (необязательно)', { max: 60 })}
+        ${kind === 'custom' ? `${seInput(section, item, 'url', 'Ссылка (необязательно)', { max: 600, type: 'url', placeholder: 'https://…' })}${seSymbolPicker(section, item)}${seImageField(section, item, 'image', 'Фото вместо значка', 'imageAlt')}` : ''}`;
+    }
     case 'contacts': {
       const warn = seContactCheck(item);
       return `<div class="se-row">${seSelect(section, item, 'kind', 'Тип', CONTACT_KIND_LABELS)}${seInput(section, item, 'label', 'Подпись', { max: 80, placeholder: CONTACT_KIND_LABELS[item.kind] || '' })}</div>
@@ -442,6 +457,7 @@ function seSectionPanel() {
     now: 'Только реальные текущие занятия, проекты, обучение и цели.',
     principles: 'Символы-примеры — заготовки. Заполните их своими словами, прежде чем публиковать.',
     contacts: 'Пустые и неправильные контакты на странице не показываются.',
+    ring: 'Панели вокруг портрета на главной (вариант «Портрет в кольце»). Кольцо крутится: посетитель может перетаскивать его, а клик по боковой панели выводит её вперёд. Можно добавить раздел, проект или свою панель.',
   }[section];
   let body = '';
   if (section === 'projects') {
@@ -475,7 +491,8 @@ function seSectionPanel() {
       <label class="se-variant ${variant === 'classic' ? 'is-on' : ''}"><input type="radio" name="hero-variant" value="classic" ${variant === 'classic' ? 'checked' : ''} onchange="seSetHeroVariant('classic')"><b>Классическая</b><small>Крупное имя слева, портрет справа.</small></label>
       <label class="se-variant ${variant === 'halo' ? 'is-on' : ''}"><input type="radio" name="hero-variant" value="halo" ${variant === 'halo' ? 'checked' : ''} onchange="seSetHeroVariant('halo')"><b>Портрет в кольце</b><small>Портрет по центру, вокруг — стеклянные панели с разделами и проектами.</small></label>
       <small class="se-hint">Выбор применится после «Опубликовать». Быстро посмотреть вариант на сайте: добавьте к адресу <code>?hero=halo</code> или <code>?hero=classic</code>.</small></fieldset>` : '';
-    body = `${variantPicker}${section === 'contacts' ? `<div class="form-group"><label for="se-contacts-heading">Крупная фраза</label><input id="se-contacts-heading" type="text" maxlength="120" placeholder="Будем на связи" value="${seAttr(c.contacts.heading)}" oninput="seSetSection('contacts','heading',this.value)"></div>` : ''}
+    const ringTools = section === 'ring' && !list.length ? `<p class="se-note">Пока пусто — панели подбираются автоматически: разделы и фотографии избранных проектов. Нажмите, чтобы собрать такой же набор и затем править его.</p><button class="btn btn-ghost" type="button" onclick="seRingAutofill()" style="margin-bottom:14px">Собрать автоматически</button>` : '';
+    body = `${variantPicker}${ringTools}${section === 'contacts' ? `<div class="form-group"><label for="se-contacts-heading">Крупная фраза</label><input id="se-contacts-heading" type="text" maxlength="120" placeholder="Будем на связи" value="${seAttr(c.contacts.heading)}" oninput="seSetSection('contacts','heading',this.value)"></div>` : ''}
       <ul class="se-items">${list.map((item, i) => seItemHTML(section, item, i, list.length)).join('')}</ul>
       ${list.length ? '' : '<p class="se-muted">Пока пусто — раздел не показывается посетителям.</p>'}
       <button class="btn btn-ghost" type="button" onclick="seAdd('${section}')">+ Добавить ${cfg.noun}</button>`;
@@ -499,6 +516,20 @@ async function seStickerUpload(input, i) {
   const file = input.files[0]; input.value = '';
   try { if (note) note.textContent = 'Загрузка…'; seSticker('image', i, await seUpload(file)); }
   catch (e) { if (note) { note.textContent = e.message; note.classList.add('is-error'); } }
+}
+function seRingAutofill() {
+  seSnapshot(false);
+  const c = se.content;
+  const has = { projects: state.posts.some(p => p.visible), story: c.story.events.length, ideas: c.ideas.items.length, principles: c.principles.items.length };
+  const make = props => ({ id: seUid(), kind: 'section', section: 'projects', projectId: '', label: '', sub: '', symbol: 'sphere', image: '', imageAlt: '', url: '', status: 'published', ...props });
+  const sections = ['projects', 'story', 'ideas', 'principles'].filter(id => has[id]).map(id => make({ kind: 'section', section: id }));
+  const visible = state.posts.filter(p => p.visible).map(p => String(p.id));
+  const picks = [c.projects.featuredId, ...(c.projects.otherIds || [])].map(String).filter(id => visible.includes(id));
+  const photos = [...new Set([...picks, ...visible])].slice(0, 2).map(id => make({ kind: 'project', projectId: id }));
+  const items = [];
+  while (sections.length || photos.length) { if (sections.length) items.push(sections.shift()); if (photos.length) items.push(photos.shift()); }
+  c.ring.items = items;
+  seChanged(true);
 }
 function seSetHeroVariant(value) {
   seSnapshot(false);

@@ -6,6 +6,8 @@ const crypto = require('node:crypto');
 
 const STATUSES = ['draft', 'published', 'hidden'];
 const HERO_VARIANTS = ['classic', 'halo'];
+const RING_KINDS = ['section', 'project', 'custom'];
+const RING_SECTIONS = ['projects', 'about', 'story', 'ideas', 'now', 'principles', 'contacts'];
 const SYMBOLS = ['sphere', 'prism', 'ring', 'compass', 'book', 'sprout', 'light', 'bridge', 'key', 'mountain', 'wave', 'spark'];
 const IDEA_STATUSES = ['conceived', 'exploring', 'planned'];
 const CONTACT_KINDS = ['email', 'phone', 'link', 'social', 'project', 'instagram', 'telegram', 'youtube', 'tiktok', 'vk', 'facebook', 'x', 'github', 'linkedin', 'whatsapp'];
@@ -47,6 +49,7 @@ function starterContent() {
   const principle = (title, symbol) => ({ id: uid(), title, statement: '', details: '', symbol, status: 'draft' });
   return {
     hero: { characteristics: [], variant: 'classic' },
+    ring: { items: [] },
     projects: { featuredId: '', otherIds: [], stickers: [] },
     about: { phrases: [phrase('Создаю новое'), phrase('Исследую возможности'), phrase('Учусь и развиваюсь')] },
     story: { events: [] },
@@ -79,6 +82,11 @@ function contactUrl(value, kind) {
   if (SOCIAL_URLS[kind] && !/^https?:/i.test(v)) { const user = v.replace(/^@/, ''); return /^[A-Za-z0-9._-]{1,64}$/.test(user) ? SOCIAL_URLS[kind](user) : ''; }
   try { const u = new URL(v); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; }
 }
+function ringUrl(value) {
+  const v = str(value, 600);
+  if (!v) return '';
+  try { const u = new URL(v); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; }
+}
 const list = (value, max, map) => (Array.isArray(value) ? value.slice(0, max).map(map).filter(Boolean) : []);
 const images = value => list(value, 12, img => { const url = imageUrl(img && img.url); return url ? { url, alt: str(img.alt, 200) } : null; });
 
@@ -88,6 +96,13 @@ function sanitizeContent(raw) {
   const status = v => pick(v, STATUSES, 'draft');
   return {
     hero: { variant: pick(sec('hero').variant, HERO_VARIANTS, 'classic'), characteristics: list(sec('hero').characteristics, 8, x => (str(x && x.text, 80) ? { id: id(x.id), text: str(x.text, 80), status: status(x.status) } : null)) },
+    ring: {
+      items: list(sec('ring').items, 12, x => (x && typeof x === 'object' ? {
+        id: id(x.id), kind: pick(x.kind, RING_KINDS, 'section'), section: pick(x.section, RING_SECTIONS, 'projects'),
+        projectId: str(x.projectId, 40), label: str(x.label, 40), sub: str(x.sub, 60), symbol: pick(x.symbol, SYMBOLS, 'sphere'),
+        image: imageUrl(x.image), imageAlt: str(x.imageAlt, 200), url: ringUrl(x.url), status: status(x.status),
+      } : null)),
+    },
     projects: {
       featuredId: str(sec('projects').featuredId, 40),
       otherIds: list(sec('projects').otherIds, 8, v => str(v, 40) || null),
@@ -140,6 +155,7 @@ function publicProjection(content) {
   const pub = items => items.filter(x => x.status === 'published').map(({ status, ...rest }) => rest);
   return {
     hero: { variant: c.hero.variant, characteristics: pub(c.hero.characteristics) },
+    ring: { items: pub(c.ring.items) },
     projects: c.projects,
     about: { phrases: pub(c.about.phrases) },
     story: { events: pub(c.story.events).filter(e => e.title || e.summary) },
