@@ -1066,3 +1066,41 @@ body.sx-dark .share-guest .share-filter.is-zero { opacity: 0.45; }
 .sx-halo-panel b { font-size: 14px; line-height: 1.15; }
 .sx-halo-panel small { font-size: 11px; }
 .sx-halo-photo { width: 124px; min-height: 84px; margin: -42px 0 0 -62px; padding: 5px; }
+
+/* ============ ПРОЕКТЫ: ВЕЕР С НАКЛЕЙКАМИ ПО ЦЕНТРУ, ПАПКА СПРАВА ============ */
+.sx-proj-more:has(.sx-proj-row) { display: block; text-align: center; padding: clamp(28px, 4vw, 48px) clamp(20px, 4vw, 56px) clamp(28px, 4vw, 44px); }
+.sx-proj-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: clamp(16px, 3vw, 48px); }
+.sx-proj-row.no-fan { grid-template-columns: 1fr; justify-items: center; }
+.sx-proj-row.no-fan .sx-proj-gap { display: none; }
+.sx-proj-row > .sx-folder { justify-self: end; --w: clamp(130px, 12vw, 170px); margin-right: clamp(0px, 3vw, 48px); }
+.sx-proj-row.no-fan > .sx-folder { justify-self: center; margin-right: 0; }
+.sx-fan { --w: clamp(210px, 20vw, 270px); display: grid; justify-items: center; padding: 0; border: 0; background: none; color: var(--sx-ink); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sx-fan:focus-visible { outline-offset: 12px; border-radius: 28px; }
+.sx-fan .sx-folder-art { margin-top: calc(var(--w) * 0.34); width: var(--w); height: calc(var(--w) * 0.36); aspect-ratio: auto; }
+.sx-fan-stickers { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+/* Наклейки приклеены к нижним краям обложек */
+.sx-fan .sx-sticker { width: 28%; font-size: calc(var(--w) * 0.14); }
+.sx-fan .sx-sticker-0 { left: 2%; top: -34%; }
+.sx-fan .sx-sticker-1 { right: 2%; left: auto; top: -26%; }
+.sx-fan .sx-sticker-2 { left: 38%; top: -14%; }
+.sx-fan .sx-sticker-3 { left: 20%; top: 14%; }
+.sx-fan:hover .sx-folder-photo-0, .sx-fan:focus-visible .sx-folder-photo-0 { --x: -40%; --y: 2%; --r: -10deg; }
+.sx-fan:hover .sx-folder-photo-1, .sx-fan:focus-visible .sx-folder-photo-1 { --y: -9%; }
+.sx-fan:hover .sx-folder-photo-2, .sx-fan:focus-visible .sx-folder-photo-2 { --x: 40%; --y: 2%; --r: 10deg; }
+.sx-fan:active { transform: scale(0.985); }
+.sx-fan .sx-folder-title { margin-top: calc(var(--w) * 0.1); font-size: 20px; }
+.sx-fan .sx-folder-count, .sx-proj-row > .sx-folder .sx-folder-count { margin-top: 8px; padding: 4px 14px; font-size: 13px; }
+.sx-proj-row > .sx-folder .sx-folder-title { font-size: 17px; margin-top: calc(var(--w) * 0.14); }
+.sx-proj-row > .sx-folder .sx-folder-art { margin-top: 0; }
+.sx-proj-summary { margin: 28px auto 0; }
+@media (max-width: 860px) {
+  .sx-proj-row { grid-template-columns: 1fr; justify-items: center; gap: 28px; }
+  .sx-proj-gap { display: none; }
+  .sx-proj-row > .sx-folder { justify-self: center; margin-right: 0; --w: min(40vw, 150px); }
+  .sx-fan { --w: min(58vw, 230px); }
+}
+.sx-proj-more:has(.sx-proj-row) { display: block; }
+.sx-proj-row { width: 100%; }
+.sx-proj-row > .sx-folder { margin-right: 0; }
+.sx-fan .sx-folder-art { margin-top: calc(var(--w) * 0.42); }
+.sx-fan { --w: clamp(230px, 22vw, 290px); }
