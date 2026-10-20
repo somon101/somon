@@ -765,3 +765,99 @@ body.sx-dark { --shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 14px 28px -16px 
 .sx-social-linkedin:hover { color: #6fb8ff; }
 .sx-social-whatsapp:hover { color: #5fe08a; }
 @media (max-width: 760px) { .sx-social { flex: 1 1 calc(50% - 10px); justify-content: flex-start; } }
+
+/* ============ ОБМЕН МАТЕРИАЛАМИ — ТЁМНЫЙ ПРЕМИУМ (гостевая страница) ============ */
+body.sx-dark .share-page { width: min(100%, 1120px); padding: 12px 0 80px; }
+body.sx-dark .share-page-head { gap: 18px; margin: 0 0 40px; padding-top: 8px; }
+body.sx-dark .share-page-back { width: 52px; height: 52px; flex-basis: 52px; border-radius: 50%; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px var(--border); color: #fff; font-size: 22px; transition: background 0.3s cubic-bezier(0.32, 0.72, 0, 1), transform 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
+body.sx-dark .share-page-back:hover { background: rgba(255, 255, 255, 0.14); color: #fff; transform: translateX(-3px); }
+body.sx-dark .share-page-mark { width: 56px; height: 56px; flex-basis: 56px; border-radius: 18px; color: #fff; background: linear-gradient(135deg, #7aa7ff, #b48cff); box-shadow: 0 14px 30px -12px rgba(122, 167, 255, 0.6); }
+body.sx-dark .share-page-mark svg { width: 26px; height: 26px; }
+body.sx-dark .share-page-title h1 { font-size: clamp(34px, 5vw, 56px); font-weight: 650; letter-spacing: -0.045em; line-height: 1; color: #f5f5f7; margin-bottom: 8px; }
+body.sx-dark .share-page-title p { font-size: 16px; color: var(--text-2); }
+
+/* Фильтры — крупный переключатель */
+body.sx-dark .share-filter-row { display: inline-flex; gap: 4px; margin: 0 0 36px; padding: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px var(--border); max-width: 100%; }
+body.sx-dark .share-filter { min-width: 96px; padding: 12px 24px; border-radius: 999px; background: transparent; color: var(--text-2); font-size: 15px; font-weight: 600; box-shadow: none; transition: background 0.3s cubic-bezier(0.32, 0.72, 0, 1), color 0.3s; }
+body.sx-dark .share-filter:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+body.sx-dark .share-filter.active { background: #f5f5f7; color: #060708; box-shadow: 0 8px 20px -10px rgba(255, 255, 255, 0.5); }
+
+body.sx-dark .share-section-heading { margin: 0 0 20px; gap: 12px; }
+body.sx-dark .share-section-heading h2 { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; color: #fff; }
+body.sx-dark .share-section-heading > span { padding: 3px 11px; font-size: 14px; background: rgba(255, 255, 255, 0.08); color: var(--text-2); }
+
+/* Карточки — стеклянные плитки, по две в ряд на широком экране */
+body.sx-dark .share-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 20px; align-items: start; }
+body.sx-dark .share-card { background: linear-gradient(180deg, #15161a, #101114); border: 0; border-radius: 24px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 24px 50px -28px rgba(0, 0, 0, 0.9); overflow: hidden; transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1), box-shadow 0.5s; }
+body.sx-dark .share-card:hover { transform: translateY(-4px); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 34px 60px -30px rgba(0, 0, 0, 0.95); border: 0; }
+body.sx-dark .share-card-accent { width: 100%; height: 3px; flex: none; background: linear-gradient(90deg, #7aa7ff, #b48cff); position: absolute; inset: 0 0 auto 0; }
+body.sx-dark .share-card-accent.link { background: linear-gradient(90deg, #6fd29a, #7aa7ff); }
+body.sx-dark .share-card-accent.text { background: linear-gradient(90deg, #e0a96d, #b48cff); }
+body.sx-dark .share-card { flex-direction: column; }
+body.sx-dark .share-card-content { padding: 28px 28px 22px; }
+body.sx-dark .share-card-author { gap: 12px; margin-bottom: 18px; flex-wrap: wrap; padding-right: 110px; }
+body.sx-dark .share-card-author .publication-author { padding: 0; background: none; }
+body.sx-dark .share-kind-icon { width: 44px; height: 44px; flex-basis: 44px; background: rgba(255, 255, 255, 0.07) !important; color: #fff !important; font-size: 18px; }
+body.sx-dark .share-card-date { font-size: 13px; color: var(--text-3); }
+body.sx-dark .share-time-badge { top: 22px; right: 22px; padding: 7px 12px 9px; font-size: 12px; border-radius: 999px; }
+body.sx-dark .share-time-badge.unlimited { background: rgba(111, 210, 154, 0.12); color: #6fd29a; border: 0; box-shadow: inset 0 0 0 1px rgba(111, 210, 154, 0.3); }
+body.sx-dark .share-card-title, body.sx-dark .share-card-text, body.sx-dark .share-attachment-list, body.sx-dark .share-reactions { margin-left: 0; }
+body.sx-dark .share-card-title { font-size: 24px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.2; color: #fff; margin-bottom: 12px; }
+body.sx-dark .share-card-title:hover { color: #b9ceff; }
+body.sx-dark .share-card-text { font-size: 17px; line-height: 1.6; color: var(--text-2); margin-bottom: 18px; max-height: 9.6em; overflow: hidden; }
+
+/* Файлы и ссылки — крупные плитки */
+body.sx-dark .share-attachment-list { gap: 10px; margin: 14px 0; }
+body.sx-dark .share-attachment { padding: 14px 16px; border: 0; border-radius: 16px; background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px var(--border); transition: background 0.3s, transform 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
+body.sx-dark .share-attachment:hover { background: rgba(255, 255, 255, 0.08); border: 0; transform: translateY(-1px); }
+body.sx-dark .share-file-icon, body.sx-dark .share-link-icon { width: 46px; height: 46px; flex-basis: 46px; border-radius: 14px; background: linear-gradient(135deg, rgba(122, 167, 255, 0.25), rgba(180, 140, 255, 0.2)); color: #dbe6ff; font-size: 12px; }
+body.sx-dark .share-link-icon { border-radius: 50%; font-size: 20px; background: rgba(111, 210, 154, 0.15); color: #6fd29a; }
+body.sx-dark .share-attachment-info strong { font-size: 16px; font-weight: 600; color: #fff; }
+body.sx-dark .share-attachment-info small { font-size: 13px; color: var(--text-3); }
+body.sx-dark .share-attachment-action { width: 38px; height: 38px; flex-basis: 38px; background: rgba(255, 255, 255, 0.08); color: #fff; }
+
+/* Реакции */
+body.sx-dark .share-reactions { gap: 8px; margin-top: 18px; }
+body.sx-dark .share-reaction { min-width: 60px; min-height: 40px; padding: 6px 14px; gap: 8px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px var(--border); color: var(--text-2); transition: background 0.3s, transform 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
+body.sx-dark .share-reaction > span { font-size: 18px; }
+body.sx-dark .share-reaction > b { font-size: 14px; color: var(--text-2); }
+body.sx-dark .share-reaction:hover { background: rgba(255, 255, 255, 0.1); transform: translateY(-2px); border: 0; }
+body.sx-dark .share-reaction.selected { background: rgba(122, 167, 255, 0.18); box-shadow: inset 0 0 0 1px rgba(122, 167, 255, 0.6); }
+body.sx-dark .share-reaction.selected > b { color: #fff; }
+
+/* Кнопки действий — понятные, а не мелкий текст */
+body.sx-dark .share-card-footer { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--border); justify-content: flex-start; }
+body.sx-dark .share-card-actions { justify-content: flex-start; gap: 10px; }
+body.sx-dark .share-action { min-height: 44px; padding: 10px 22px; border-radius: 999px; font-size: 15px; font-weight: 600; color: #fff; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px var(--border); transition: background 0.3s, transform 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
+body.sx-dark .share-action:first-child { background: #f5f5f7; color: #060708; box-shadow: none; }
+body.sx-dark .share-action:hover { background: rgba(255, 255, 255, 0.14); color: #fff; transform: translateY(-1px); }
+body.sx-dark .share-action:first-child:hover { background: #fff; color: #060708; }
+body.sx-dark .share-action.copy-text:hover { background: rgba(111, 210, 154, 0.18); color: #6fd29a; }
+body.sx-dark .share-back-link { margin-bottom: 24px; padding: 11px 20px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px var(--border); color: #fff; font-size: 15px; font-weight: 600; }
+body.sx-dark .share-empty { padding: 56px 24px; border: 0; border-radius: 24px; background: rgba(255, 255, 255, 0.03); box-shadow: inset 0 0 0 1px var(--border); font-size: 17px; color: var(--text-2); text-align: center; }
+body.sx-dark .share-link-gate { background: #101114; border: 0; box-shadow: var(--shadow); border-radius: 24px; padding: 40px 32px; }
+body.sx-dark .share-link-gate h2 { font-size: 24px; }
+body.sx-dark .share-link-gate p { font-size: 15px; color: var(--text-2); }
+body.sx-dark .share-link-gate input { padding: 14px 16px; font-size: 16px; border-radius: 14px; }
+body.sx-dark .empty-hint { font-size: 16px; color: var(--text-2); }
+
+@media (max-width: 760px) {
+  body.sx-dark .main { padding: 16px 14px 60px; }
+  body.sx-dark .share-page-head { gap: 12px; margin-bottom: 28px; }
+  body.sx-dark .share-page-back { width: 46px; height: 46px; flex-basis: 46px; }
+  body.sx-dark .share-page-mark { display: none; }
+  body.sx-dark .share-filter-row { display: flex; overflow-x: auto; margin-bottom: 28px; }
+  body.sx-dark .share-filter { min-width: 0; flex: 1 0 auto; padding: 12px 18px; }
+  body.sx-dark .share-list { grid-template-columns: 1fr; }
+  body.sx-dark .share-card-content { padding: 24px 20px 18px; }
+  body.sx-dark .share-card-author { padding-right: 0; }
+  body.sx-dark .share-time-badge { position: static; display: inline-block; margin: 0 0 14px 20px; }
+  body.sx-dark .share-card-title { font-size: 21px; }
+  body.sx-dark .share-card-text { font-size: 16px; }
+  body.sx-dark .share-action { flex: 1 1 auto; justify-content: center; }
+}
+body.sx-dark .share-card { max-width: 640px; }
+body.sx-dark .share-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 640px)); }
+body.sx-dark .share-card-author .publication-author strong { font-size: 15px; }
+body.sx-dark .share-card-author .publication-author small { font-size: 13px; }
+@media (max-width: 760px) { body.sx-dark .share-time-badge { margin: 22px 0 -8px 20px; } body.sx-dark .share-card { max-width: none; } }
