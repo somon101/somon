@@ -201,7 +201,7 @@ function siteFolder(d, covers, total) {
     <span class="sx-folder-art" aria-hidden="true">
       <span class="sx-folder-photos">${covers.map((c, i) => `<span class="sx-folder-photo sx-folder-photo-${covers.length === 1 ? 1 : i}"><img src="${escapeHtml(c.url)}" alt="" loading="lazy" decoding="async"></span>`).join('')}</span>
       <span class="sx-folder-front">
-        <svg class="sx-folder-shape" viewBox="0 0 600 470" preserveAspectRatio="none"><defs><linearGradient id="sx-folder-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdfdfd"/><stop offset="1" stop-color="#f0f0f2"/></linearGradient></defs><path d="${SITE_FOLDER_FRONT}" fill="url(#sx-folder-fill)" stroke="rgba(17,24,39,0.06)" stroke-width="1.5"/></svg>
+        <svg class="sx-folder-shape" viewBox="0 0 600 470" preserveAspectRatio="none"><defs><linearGradient id="sx-folder-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9dde6" stop-opacity="0.34"/><stop offset="0.55" stop-color="#8d93a1" stop-opacity="0.2"/><stop offset="1" stop-color="#5c616d" stop-opacity="0.3"/></linearGradient></defs><path d="${SITE_FOLDER_FRONT}" fill="url(#sx-folder-fill)" stroke="rgba(255,255,255,0.3)" stroke-width="1.5"/></svg>
         ${stickers.map(siteSticker).join('')}
         <span class="sx-folder-lines"></span>
       </span>
@@ -209,6 +209,25 @@ function siteFolder(d, covers, total) {
     <span class="sx-folder-title">Мои проекты</span>
     <span class="sx-folder-count">${count}</span>
   </button>`;
+}
+// Технологии берём из самих проектов (поле «технологии»), ничего не придумываем.
+function siteProjectTechnologies() {
+  const counts = new Map();
+  state.posts.filter(p => p.visible).forEach(p => {
+    const list = Array.isArray(p.technologies) ? p.technologies : String(p.technologies || '').split(',');
+    list.map(t => String(t).trim()).filter(Boolean).forEach(t => counts.set(t, (counts.get(t) || 0) + 1));
+  });
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8).map(e => e[0]);
+}
+function siteProjectsSummary(total) {
+  const tech = siteProjectTechnologies();
+  return `<div class="sx-proj-summary">
+    <p class="sx-proj-number" aria-hidden="true">${total}</p>
+    <h3>${plural(total, 'проект', 'проекта', 'проектов')} в портфолио</h3>
+    <p class="sx-proj-lead">Выше — избранное. Все работы с фотографиями и описаниями — в папке «Мои проекты».</p>
+    ${tech.length ? `<ul class="sx-proj-tech" aria-label="Технологии в моих проектах">${tech.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>` : ''}
+    <button class="sx-pill" type="button" onclick="go('gallery')"><span>Смотреть все проекты</span><span class="sx-pill-icon" aria-hidden="true">→</span></button>
+  </div>`;
 }
 function siteProjects(d) {
   const { main, others, total } = siteFeaturedProjects(d.projects);
@@ -220,7 +239,7 @@ function siteProjects(d) {
       ${main ? `<div class="sx-proj-main sx-reveal">${cardHTML(main, 0)}</div>` : ''}
       ${others.length ? `<div class="sx-proj-side">${others.map((p, i) => `<div class="sx-reveal" style="--d:${i}">${cardHTML(p, i + 1)}</div>`).join('')}</div>` : ''}
     </div>
-    <div class="sx-proj-more sx-reveal">${siteFolder(d, covers, total)}</div>
+    <div class="sx-proj-more sx-reveal">${siteProjectsSummary(total)}${siteFolder(d, covers, total)}</div>
   </section>`;
 }
 
