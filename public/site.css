@@ -1121,3 +1121,18 @@ body.sx-dark .share-guest .share-filter.is-zero { opacity: 0.45; }
 @media (max-width: 860px) { .sx-halo-arrows { display: none; } .sx-halo-stage { cursor: auto; } .sx-halo-ring { will-change: auto; } }
 .sx-halo-arrows { left: 0; right: 0; bottom: auto; top: 64%; transform: none; justify-content: space-between; padding: 0 clamp(0px, 3vw, 48px); pointer-events: none; }
 .sx-halo-arrows button { pointer-events: auto; width: 52px; height: 52px; font-size: 26px; }
+
+/* ============ ПРОЕКТЫ: ТЕКСТ СЛЕВА, ОДНА ПАПКА СПРАВА (обложки внутри по центру) ============ */
+.sx-projects .sx-proj-more.sx-proj-split { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: clamp(24px, 5vw, 80px); text-align: left; padding: clamp(28px, 4vw, 48px) clamp(24px, 5vw, 72px); }
+.sx-projects .sx-proj-split .sx-proj-summary { justify-items: start; margin: 0; max-width: 520px; }
+.sx-projects .sx-proj-split .sx-proj-tech { justify-content: flex-start; }
+.sx-projects .sx-proj-split .sx-folder { --w: clamp(220px, 21vw, 290px); justify-self: end; margin-right: 0; }
+.sx-projects .sx-proj-split .sx-folder .sx-folder-art { margin-top: calc(var(--w) * 0.36); }
+.sx-projects .sx-proj-split .sx-folder-title { margin-top: calc(var(--w) * 0.14); font-size: 20px; }
+@media (max-width: 860px) {
+  .sx-projects .sx-proj-more.sx-proj-split { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 28px 20px 32px; }
+  .sx-projects .sx-proj-split .sx-proj-summary { justify-items: center; }
+  .sx-projects .sx-proj-split .sx-proj-tech { justify-content: center; }
+  .sx-projects .sx-proj-split .sx-folder { --w: min(58vw, 230px); order: -1; justify-self: center; }
+  .sx-projects .sx-proj-split .sx-proj-summary .sx-pill { width: 100%; justify-content: space-between; }
+}

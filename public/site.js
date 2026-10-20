@@ -374,31 +374,20 @@ function siteSticker(st, i) {
 }
 // Форма передней стенки папки: вкладка слева и плавный спуск к правой части.
 const SITE_FOLDER_FRONT = 'M0 44A44 44 0 0 1 44 0H236C262 0 270 50 300 50H556A44 44 0 0 1 600 94V426A44 44 0 0 1 556 470H44A44 44 0 0 1 0 426Z';
-// Папка справа — кнопка «Все проекты» (чистая, без обложек).
-function siteFolder(total) {
-  const count = `${total} ${plural(total, 'проект', 'проекта', 'проектов')}`;
-  return `<button class="sx-folder" type="button" onclick="go('gallery')" aria-label="Все проекты: ${count}">
+// Папка с обложками проектов, которых нет в избранном (они лежат внутри по центру), и наклейками на стенке.
+function siteFolder(d, covers, restCount, total) {
+  const stickers = (d.projects.stickers || []).slice(0, 4);
+  const count = restCount ? `ещё ${restCount} ${plural(restCount, 'проект', 'проекта', 'проектов')}` : `${total} ${plural(total, 'проект', 'проекта', 'проектов')}`;
+  return `<button class="sx-folder" type="button" onclick="go('gallery')" aria-label="Мои проекты: ${count}. Открыть все проекты">
     <span class="sx-folder-art" aria-hidden="true">
+      <span class="sx-folder-photos">${covers.map((c, i) => `<span class="sx-folder-photo sx-folder-photo-${covers.length === 1 ? 1 : i}"><img src="${escapeHtml(c.url)}" alt="" decoding="async"></span>`).join('')}</span>
       <span class="sx-folder-front">
         <svg class="sx-folder-shape" viewBox="0 0 600 470" preserveAspectRatio="none"><defs><linearGradient id="sx-folder-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9dde6" stop-opacity="0.34"/><stop offset="0.55" stop-color="#8d93a1" stop-opacity="0.2"/><stop offset="1" stop-color="#5c616d" stop-opacity="0.3"/></linearGradient></defs><path d="${SITE_FOLDER_FRONT}" fill="url(#sx-folder-fill)" stroke="rgba(255,255,255,0.3)" stroke-width="1.5"/></svg>
+        ${stickers.map(siteSticker).join('')}
         <span class="sx-folder-lines"></span>
       </span>
     </span>
-    <span class="sx-folder-title">Все проекты</span>
-    <span class="sx-folder-count">${count}</span>
-  </button>`;
-}
-// По центру — веер обложек проектов, которых нет в избранном, с наклейками.
-function siteFan(d, covers, restCount) {
-  if (!covers.length) return '';
-  const stickers = (d.projects.stickers || []).slice(0, 4);
-  const count = `ещё ${restCount} ${plural(restCount, 'проект', 'проекта', 'проектов')}`;
-  return `<button class="sx-fan" type="button" onclick="go('gallery')" aria-label="Остальные проекты: ${count}. Открыть все проекты">
-    <span class="sx-folder-art" aria-hidden="true">
-      <span class="sx-folder-photos">${covers.map((c, i) => `<span class="sx-folder-photo sx-folder-photo-${covers.length === 1 ? 1 : i}"><img src="${escapeHtml(c.url)}" alt="" decoding="async"></span>`).join('')}</span>
-      <span class="sx-fan-stickers">${stickers.map(siteSticker).join('')}</span>
-    </span>
-    <span class="sx-folder-title">Остальные проекты</span>
+    <span class="sx-folder-title">Мои проекты</span>
     <span class="sx-folder-count">${count}</span>
   </button>`;
 }
@@ -414,8 +403,11 @@ function siteProjectTechnologies() {
 function siteProjectsSummary(total, restCount) {
   const tech = siteProjectTechnologies();
   return `<div class="sx-proj-summary">
-    <p class="sx-proj-lead">Выше — избранное${restCount ? ', в центре — остальные работы' : ''}. Все ${total} ${plural(total, 'проект', 'проекта', 'проектов')} с фотографиями и описаниями — в папке «Все проекты».</p>
+    <p class="sx-proj-number" aria-hidden="true">${total}</p>
+    <h3>${plural(total, 'проект', 'проекта', 'проектов')} в портфолио</h3>
+    <p class="sx-proj-lead">Выше — избранное.${restCount ? ` Остальные ${restCount} ${plural(restCount, 'проект', 'проекта', 'проектов')}` : ' Все работы'} с фотографиями и описаниями — в папке.</p>
     ${tech.length ? `<ul class="sx-proj-tech" aria-label="Технологии в моих проектах">${tech.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>` : ''}
+    <button class="sx-pill" type="button" onclick="go('gallery')"><span>Смотреть все проекты</span><span class="sx-pill-icon" aria-hidden="true">→</span></button>
   </div>`;
 }
 function siteProjects(d) {
@@ -429,10 +421,7 @@ function siteProjects(d) {
       ${main ? `<div class="sx-proj-main sx-reveal">${cardHTML(main, 0)}</div>` : ''}
       ${others.length ? `<div class="sx-proj-side">${others.map((p, i) => `<div class="sx-reveal" style="--d:${i}">${cardHTML(p, i + 1)}</div>`).join('')}</div>` : ''}
     </div>
-    <div class="sx-proj-more sx-reveal">
-      <div class="sx-proj-row ${covers.length ? '' : 'no-fan'}"><span class="sx-proj-gap"></span>${siteFan(d, covers, rest.length)}${siteFolder(total)}</div>
-      ${siteProjectsSummary(total, rest.length)}
-    </div>
+    <div class="sx-proj-more sx-proj-split sx-reveal">${siteProjectsSummary(total, rest.length)}${siteFolder(d, covers, rest.length, total)}</div>
   </section>`;
 }
 
