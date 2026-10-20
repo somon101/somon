@@ -138,6 +138,21 @@ async function main() {
   check('site: bootstrap отдаёт опубликованную страницу', (await (await fetch(base + '/api/bootstrap')).json()).site.about.phrases.length === 1);
   const versions = (await (await fetch(base + '/api/site/versions', { headers: { Cookie: 'sid=' + sid } })).json()).versions;
   check('site: версия создана при публикации', versions.length === 1 && versions[0].kind === 'publish');
+  // Соцсети: @имя превращается в ссылку, опасные значения отбрасываются
+  const withSocials = (await (await fetch(base + '/api/site/draft', { headers: { Cookie: 'sid=' + sid } })).json()).content;
+  withSocials.contacts.items = [
+    { kind: 'instagram', value: '@my.name', status: 'published' },
+    { kind: 'telegram', value: 'https://t.me/someone', status: 'published' },
+    { kind: 'youtube', value: '@chan', label: 'Мой канал', status: 'published' },
+    { kind: 'whatsapp', value: '+992 90 123 45 67', status: 'published' },
+    { kind: 'github', value: 'javascript:alert(1)', status: 'published' },
+    { kind: 'tiktok', value: 'bad name!', status: 'published' },
+  ];
+  await fetch(base + '/api/site/publish', json('POST', { content: withSocials, confirm: true }));
+  const socialUrls = Object.fromEntries((await (await fetch(base + '/api/site')).json()).site.contacts.items.map(c => [c.kind, c.url]));
+  check('site: @имя собирается в ссылку (Instagram, YouTube, WhatsApp)', socialUrls.instagram === 'https://instagram.com/my.name' && socialUrls.youtube === 'https://youtube.com/@chan' && socialUrls.whatsapp === 'https://wa.me/992901234567');
+  check('site: полная ссылка Telegram сохраняется', socialUrls.telegram === 'https://t.me/someone');
+  check('site: опасное и неправильное значение соцсети отброшено', !('github' in socialUrls) && !('tiktok' in socialUrls));
   const fakeImage = new FormData();
   fakeImage.append('file', new Blob(['not an image'], { type: 'image/png' }), 'fake.png');
   r = await fetch(base + '/api/site/upload', { method: 'POST', headers: { Cookie: 'sid=' + sid }, body: fakeImage });

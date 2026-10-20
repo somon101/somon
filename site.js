@@ -7,7 +7,13 @@ const crypto = require('node:crypto');
 const STATUSES = ['draft', 'published', 'hidden'];
 const SYMBOLS = ['sphere', 'prism', 'ring', 'compass', 'book', 'sprout', 'light', 'bridge', 'key', 'mountain', 'wave', 'spark'];
 const IDEA_STATUSES = ['conceived', 'exploring', 'planned'];
-const CONTACT_KINDS = ['email', 'phone', 'link', 'social', 'project'];
+const CONTACT_KINDS = ['email', 'phone', 'link', 'social', 'project', 'instagram', 'telegram', 'youtube', 'tiktok', 'vk', 'facebook', 'x', 'github', 'linkedin', 'whatsapp'];
+// Соцсети: можно ввести полную ссылку или просто @имя — ссылку собираем сами.
+const SOCIAL_URLS = {
+  instagram: u => `https://instagram.com/${u}`, telegram: u => `https://t.me/${u}`, youtube: u => `https://youtube.com/@${u}`,
+  tiktok: u => `https://tiktok.com/@${u}`, vk: u => `https://vk.com/${u}`, facebook: u => `https://facebook.com/${u}`,
+  x: u => `https://x.com/${u}`, github: u => `https://github.com/${u}`, linkedin: u => `https://linkedin.com/in/${u}`,
+};
 const MAX_VERSIONS = 30;
 
 function initSiteTables(db) {
@@ -68,6 +74,8 @@ function contactUrl(value, kind) {
   if (!v) return '';
   if (kind === 'email') return /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(v.replace(/^mailto:/, '')) ? 'mailto:' + v.replace(/^mailto:/, '') : '';
   if (kind === 'phone') { const digits = v.replace(/^tel:/, '').replace(/[^\d+]/g, ''); return /^\+?\d{5,16}$/.test(digits) ? 'tel:' + digits : ''; }
+  if (kind === 'whatsapp' && !/^https?:/i.test(v)) { const digits = v.replace(/[^\d]/g, ''); return /^\d{6,16}$/.test(digits) ? `https://wa.me/${digits}` : ''; }
+  if (SOCIAL_URLS[kind] && !/^https?:/i.test(v)) { const user = v.replace(/^@/, ''); return /^[A-Za-z0-9._-]{1,64}$/.test(user) ? SOCIAL_URLS[kind](user) : ''; }
   try { const u = new URL(v); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; }
 }
 const list = (value, max, map) => (Array.isArray(value) ? value.slice(0, max).map(map).filter(Boolean) : []);

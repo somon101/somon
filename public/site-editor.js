@@ -353,6 +353,8 @@ function seContactCheck(item) {
   if (!v) return 'Пустой контакт не показывается.';
   if (item.kind === 'email') return /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(v.replace(/^mailto:/, '')) ? '' : 'Похоже, адрес почты введён с ошибкой — контакт не покажется.';
   if (item.kind === 'phone') return /^\+?\d{5,16}$/.test(v.replace(/^tel:/, '').replace(/[^\d+]/g, '')) ? '' : 'Укажите телефон цифрами, можно с + в начале.';
+  if (item.kind === 'whatsapp' && !/^https?:/i.test(v)) return /^\d{6,16}$/.test(v.replace(/[^\d]/g, '')) ? '' : 'Укажите номер WhatsApp цифрами, например +992…';
+  if (['instagram', 'telegram', 'youtube', 'tiktok', 'vk', 'facebook', 'x', 'github', 'linkedin'].includes(item.kind) && !/^https?:/i.test(v)) return /^@?[A-Za-z0-9._-]{1,64}$/.test(v) ? '' : 'Введите @имя (латиница, цифры, точка, _ и -) или полную ссылку.';
   try { const u = new URL(v); return ['http:', 'https:'].includes(u.protocol) ? '' : 'Ссылка должна начинаться с http:// или https://'; } catch { return 'Ссылка должна начинаться с http:// или https://'; }
 }
 
@@ -393,7 +395,12 @@ function seItemFields(section, item) {
     case 'contacts': {
       const warn = seContactCheck(item);
       return `<div class="se-row">${seSelect(section, item, 'kind', 'Тип', CONTACT_KIND_LABELS)}${seInput(section, item, 'label', 'Подпись', { max: 80, placeholder: CONTACT_KIND_LABELS[item.kind] || '' })}</div>
-        ${seInput(section, item, 'value', item.kind === 'email' ? 'Адрес почты' : item.kind === 'phone' ? 'Номер телефона' : 'Ссылка', { max: 600, type: item.kind === 'email' ? 'email' : item.kind === 'phone' ? 'tel' : 'url' })}
+        ${(() => {
+          const social = ['instagram', 'telegram', 'youtube', 'tiktok', 'vk', 'facebook', 'x', 'github', 'linkedin'].includes(item.kind);
+          const label = item.kind === 'email' ? 'Адрес почты' : item.kind === 'phone' || item.kind === 'whatsapp' ? 'Номер телефона' : social ? '@имя или ссылка' : 'Ссылка';
+          const type = item.kind === 'email' ? 'email' : item.kind === 'phone' || item.kind === 'whatsapp' ? 'tel' : social ? 'text' : 'url';
+          return seInput(section, item, 'value', label, { max: 600, type, placeholder: social ? '@username' : '' });
+        })()}
         <small class="se-hint se-contact-warn ${warn ? 'is-error' : ''}" data-se-warn="${item.id}">${warn || 'Адрес выглядит правильно.'}</small>`;
     }
   }

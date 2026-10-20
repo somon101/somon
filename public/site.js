@@ -17,7 +17,23 @@ const SITE_SYMBOLS = {
   light: 'Свет', bridge: 'Мост', key: 'Ключ', mountain: 'Гора', wave: 'Волна', spark: 'Искра',
 };
 const IDEA_STATUS_LABELS = { conceived: 'Задумана', exploring: 'Исследую', planned: 'Планирую' };
-const CONTACT_KIND_LABELS = { email: 'Почта', phone: 'Телефон', link: 'Ссылка', social: 'Соцсеть', project: 'Проект' };
+const CONTACT_KIND_LABELS = { email: 'Почта', phone: 'Телефон', link: 'Ссылка', social: 'Соцсеть', project: 'Проект', instagram: 'Instagram', telegram: 'Telegram', youtube: 'YouTube', tiktok: 'TikTok', vk: 'ВКонтакте', facebook: 'Facebook', x: 'X (Twitter)', github: 'GitHub', linkedin: 'LinkedIn', whatsapp: 'WhatsApp' };
+const SITE_SOCIAL_KINDS = ['instagram', 'telegram', 'youtube', 'tiktok', 'vk', 'facebook', 'x', 'github', 'linkedin', 'whatsapp', 'social'];
+// Простые однотонные иконки соцсетей (currentColor), без внешних запросов.
+const SITE_SOCIAL_ICONS = {
+  instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>',
+  telegram: '<path d="M21 4 3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13 21 4"/>',
+  youtube: '<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/>',
+  tiktok: '<path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.5 2.5 2.5 4 5 4"/>',
+  vk: '<path d="M3 7h3c1 4 3 6 4 6V7h3v3c1.5 0 3-1.5 4-3h3c-1 2.5-2.5 4-4 5 1.5.8 3.2 2.5 4 5h-3c-.8-1.8-2.3-3-4-3v3h-1c-5 0-8-4-9-10z"/>',
+  facebook: '<path d="M14 21v-8h3l.5-3.5H14V7.5c0-1 .4-1.7 1.8-1.7H18V2.7A22 22 0 0 0 15.3 2.5C12.6 2.5 11 4 11 6.9v2.6H8V13h3v8"/>',
+  x: '<path d="M4 4l16 16M20 4 4 20"/>',
+  github: '<path d="M9 19c-4 1.3-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/>',
+  linkedin: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 10v7M8 7v.01M12 17v-4a2 2 0 0 1 4 0v4M12 10v7"/>',
+  whatsapp: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9 9c0 3 3 6 6 6l1-1.5-2-1-1 1c-1 0-2.5-1.5-2.5-2.5l1-1-1-2z" fill="currentColor" stroke="none"/>',
+  social: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+};
+const siteSocialIcon = kind => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SITE_SOCIAL_ICONS[kind] || SITE_SOCIAL_ICONS.social}</svg>`;
 
 // Состояние сцен живёт между перерисовками render().
 const sx = { yaw: 0, pitch: -18, zoom: 1, idea: '', now: '', principle: '', event: '', eventReturnY: 0, eventOpener: null, cleanup: null, menuOpen: false };
@@ -132,7 +148,7 @@ function siteSymbol3d(type) {
 /* ---------- разделы ---------- */
 function siteNav(sections) {
   const extra = viewRole() === 'guest' && !state.sitePreview
-    ? `<button class="sx-nav-extra" type="button" onclick="go('materials')">Материалы</button>${state.user ? '' : `<button class="sx-nav-extra sx-nav-login" type="button" onclick="go('login')">Войти</button>`}`
+    ? `${state.user ? '' : `<button class="sx-nav-extra sx-nav-login" type="button" onclick="go('login')">Войти</button>`}`
     : '';
   const links = sections.map(s => `<a href="#site-${s.id}" data-sx-link="${s.id}" onclick="siteGoTo(event,'${s.id}')">${s.label}</a>`).join('');
   return `<nav class="sx-nav ${sx.menuOpen ? 'is-open' : ''}" aria-label="Разделы страницы">
@@ -335,8 +351,12 @@ function siteNowMeta(item, detail) {
 function siteContacts(d) {
   const author = getPublicAuthor();
   const name = (state.publicAuthor && state.publicAuthor.name) || '';
-  const items = d.contacts.items || [];
+  const all = d.contacts.items || [];
+  const socials = all.filter(c => SITE_SOCIAL_KINDS.includes(c.kind));
+  const items = all.filter(c => !SITE_SOCIAL_KINDS.includes(c.kind));
   const heading = d.contacts.heading || 'Будем на связи';
+  const socialHTML = socials.length ? `<ul class="sx-socials" aria-label="Соцсети">${socials.map(c => `<li><a class="sx-social sx-social-${c.kind}" href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">${siteSocialIcon(c.kind)}<span>${escapeHtml(c.label || CONTACT_KIND_LABELS[c.kind] || 'Соцсеть')}</span></a></li>`).join('')}</ul>` : '';
+  const materialsCard = viewRole() === 'guest' && !state.sitePreview ? `<button class="sx-materials-card" type="button" onclick="go('materials')"><span class="sx-materials-icon" aria-hidden="true">${IC.chain}</span><span><b>Обмен материалами</b><small>Файлы, ссылки и важная информация</small></span><span class="sx-pill-icon" aria-hidden="true">→</span></button>` : '';
   return `<section class="sx-section sx-contacts" id="site-contacts" data-sx-section="contacts" aria-labelledby="sx-contacts-title">
     <div class="sx-contacts-copy sx-reveal">
       <p class="sx-eyebrow">Контакты</p>
@@ -347,6 +367,8 @@ function siteContacts(d) {
         const shown = c.url.replace(/^mailto:|^tel:/, '').replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
         return `<li><a href="${escapeHtml(c.url)}" ${external ? 'target="_blank" rel="noopener noreferrer"' : ''}><span class="sx-contact-label">${escapeHtml(label)}</span><span class="sx-contact-value">${escapeHtml(shown)}</span><span class="sx-contact-arrow" aria-hidden="true">↗</span></a></li>`;
       }).join('')}</ul>` : ''}
+      ${socialHTML}
+      ${materialsCard}
       ${state.posts.some(p => p.visible) ? `<button class="sx-pill sx-pill-ghost" type="button" onclick="go('gallery')"><span>Посмотреть проекты</span><span class="sx-pill-icon" aria-hidden="true">→</span></button>` : ''}
     </div>
     ${author.photo ? `<figure class="sx-contacts-photo sx-reveal"><img src="${escapeHtml(author.photo)}" alt="${escapeHtml(name ? `Фотография: ${name}` : 'Фотография автора')}" loading="lazy" decoding="async"></figure>` : ''}
@@ -375,7 +397,8 @@ function viewSitePage() {
     const at = html[s.id].lastIndexOf('</section>');
     html[s.id] = html[s.id].slice(0, at) + link + html[s.id].slice(at);
   });
-  return `<div class="sx-page ${sxLite() ? 'is-lite' : ''}">${siteNav(present)}<main class="sx-main">${present.map(s => html[s.id]).join('')}</main></div>`;
+  const materials = viewRole() === 'guest' && !state.sitePreview ? `<button class="sx-materials-fab" type="button" onclick="go('materials')"><span class="sx-materials-icon" aria-hidden="true">${IC.chain}</span><span>Материалы</span></button>` : '';
+  return `<div class="sx-page ${sxLite() ? 'is-lite' : ''} ${materials ? 'has-materials' : ''}">${materials}${siteNav(present)}<main class="sx-main">${present.map(s => html[s.id]).join('')}</main></div>`;
 }
 
 /* ---------- взаимодействие ---------- */
