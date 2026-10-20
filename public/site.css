@@ -949,3 +949,11 @@ body.sx-dark .share-guest .share-filter.is-zero { opacity: 0.45; }
   .sx-folder { --w: min(54vw, 210px); order: -1; }
   .sx-proj-summary .sx-pill { width: 100%; justify-content: space-between; }
 }
+
+/* Папка по центру, сводка под ней */
+.sx-proj-more:has(.sx-folder) { display: grid; grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 0; padding: clamp(28px, 4vw, 48px) clamp(20px, 4vw, 48px) clamp(32px, 4vw, 48px); }
+.sx-proj-more .sx-folder { --w: clamp(210px, 20vw, 270px); }
+.sx-proj-summary { justify-items: center; margin-top: 28px; max-width: 560px; }
+.sx-proj-tech { justify-content: center; }
+.sx-proj-summary .sx-pill { margin-top: 8px; }
+@media (max-width: 860px) { .sx-proj-more .sx-folder { --w: min(58vw, 230px); order: 0; } .sx-proj-summary .sx-pill { width: 100%; justify-content: space-between; } }

@@ -90,7 +90,9 @@ function siteFeaturedProjects(selection) {
   let others = (selection.otherIds || []).map(byId).filter(project => project && project !== main);
   // Если автор ещё ничего не выбрал — берём проекты в их собственном порядке.
   if (!main && !others.length) { main = visible[0] || null; others = visible.slice(1, 4); }
-  return { main, others: others.slice(0, 4), total: visible.length };
+  const shown = others.slice(0, 4);
+  const rest = visible.filter(project => project !== main && !shown.includes(project));
+  return { main, others: shown, rest, total: visible.length };
 }
 
 function siteFormatDate(value) {
@@ -194,12 +196,12 @@ function siteSticker(st, i) {
 }
 // Форма передней стенки папки: вкладка слева и плавный спуск к правой части.
 const SITE_FOLDER_FRONT = 'M0 44A44 44 0 0 1 44 0H236C262 0 270 50 300 50H556A44 44 0 0 1 600 94V426A44 44 0 0 1 556 470H44A44 44 0 0 1 0 426Z';
-function siteFolder(d, covers, total) {
+function siteFolder(d, covers, restCount, total) {
   const stickers = (d.projects.stickers || []).slice(0, 4);
-  const count = `${total} ${plural(total, 'проект', 'проекта', 'проектов')}`;
+  const count = restCount ? `ещё ${restCount} ${plural(restCount, 'проект', 'проекта', 'проектов')}` : `${total} ${plural(total, 'проект', 'проекта', 'проектов')}`;
   return `<button class="sx-folder" type="button" onclick="go('gallery')" aria-label="Мои проекты: ${count}. Открыть все проекты">
     <span class="sx-folder-art" aria-hidden="true">
-      <span class="sx-folder-photos">${covers.map((c, i) => `<span class="sx-folder-photo sx-folder-photo-${covers.length === 1 ? 1 : i}"><img src="${escapeHtml(c.url)}" alt="" loading="lazy" decoding="async"></span>`).join('')}</span>
+      <span class="sx-folder-photos">${covers.map((c, i) => `<span class="sx-folder-photo sx-folder-photo-${covers.length === 1 ? 1 : i}"><img src="${escapeHtml(c.url)}" alt="" decoding="async"></span>`).join('')}</span>
       <span class="sx-folder-front">
         <svg class="sx-folder-shape" viewBox="0 0 600 470" preserveAspectRatio="none"><defs><linearGradient id="sx-folder-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9dde6" stop-opacity="0.34"/><stop offset="0.55" stop-color="#8d93a1" stop-opacity="0.2"/><stop offset="1" stop-color="#5c616d" stop-opacity="0.3"/></linearGradient></defs><path d="${SITE_FOLDER_FRONT}" fill="url(#sx-folder-fill)" stroke="rgba(255,255,255,0.3)" stroke-width="1.5"/></svg>
         ${stickers.map(siteSticker).join('')}
@@ -219,27 +221,26 @@ function siteProjectTechnologies() {
   });
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8).map(e => e[0]);
 }
-function siteProjectsSummary(total) {
+function siteProjectsSummary(total, restCount) {
   const tech = siteProjectTechnologies();
   return `<div class="sx-proj-summary">
-    <p class="sx-proj-number" aria-hidden="true">${total}</p>
-    <h3>${plural(total, 'проект', 'проекта', 'проектов')} в портфолио</h3>
-    <p class="sx-proj-lead">Выше — избранное. Все работы с фотографиями и описаниями — в папке «Мои проекты».</p>
+    <p class="sx-proj-lead">${restCount ? `Выше — избранное. Остальные ${restCount} ${plural(restCount, 'проект', 'проекта', 'проектов')} с фотографиями и описаниями — в папке.` : 'Все работы с фотографиями и описаниями — в папке.'}</p>
     ${tech.length ? `<ul class="sx-proj-tech" aria-label="Технологии в моих проектах">${tech.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>` : ''}
-    <button class="sx-pill" type="button" onclick="go('gallery')"><span>Смотреть все проекты</span><span class="sx-pill-icon" aria-hidden="true">→</span></button>
+    <button class="sx-pill" type="button" onclick="go('gallery')"><span>Смотреть все проекты · ${total}</span><span class="sx-pill-icon" aria-hidden="true">→</span></button>
   </div>`;
 }
 function siteProjects(d) {
-  const { main, others, total } = siteFeaturedProjects(d.projects);
+  const { main, others, rest, total } = siteFeaturedProjects(d.projects);
   if (!main && !others.length) return '';
-  const covers = [main, ...others].filter(Boolean).map(p => projectCover(p)).filter(Boolean).slice(0, 3);
+  // В папке — только те проекты, которых нет в избранном, чтобы ничего не повторялось.
+  const covers = rest.map(p => projectCover(p)).filter(Boolean).slice(0, 3);
   return `<section class="sx-section sx-projects" id="site-projects" data-sx-section="projects" aria-labelledby="sx-projects-title">
     <header class="sx-head sx-reveal"><p class="sx-eyebrow">Избранное</p><h2 id="sx-projects-title">Избранные проекты</h2></header>
     <div class="sx-proj-grid ${others.length ? '' : 'single'}">
       ${main ? `<div class="sx-proj-main sx-reveal">${cardHTML(main, 0)}</div>` : ''}
       ${others.length ? `<div class="sx-proj-side">${others.map((p, i) => `<div class="sx-reveal" style="--d:${i}">${cardHTML(p, i + 1)}</div>`).join('')}</div>` : ''}
     </div>
-    <div class="sx-proj-more sx-reveal">${siteProjectsSummary(total)}${siteFolder(d, covers, total)}</div>
+    <div class="sx-proj-more sx-reveal">${siteFolder(d, covers, rest.length, total)}${siteProjectsSummary(total, rest.length)}</div>
   </section>`;
 }
 
