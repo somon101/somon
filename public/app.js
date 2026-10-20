@@ -599,12 +599,15 @@ function viewShareMaterials() {
     : filtered.length ? `<div class="share-list">${filtered.map(renderShareCard).join('')}</div>`
     : `<div class="empty share-empty">${items.length ? 'В этой категории пока нет публикаций.' : 'Пока нет опубликованных материалов.'}</div>`;
   const draft = state.shareDraft;
-  const filterBar = `<div class="share-filter-row">${[['all','Все'],['text','Текст'],['files','Файлы'],['links','Ссылки']].map(([key,label]) => `<button type="button" class="share-filter ${state.shareFilter===key?'active':''}" onclick="setShareFilter('${key}')">${label}</button>`).join('')}</div>`;
+  const shareCount = key => key === 'all' ? activeItems.length : activeItems.filter(item => (key === 'text' && item.text) || (key === 'files' && item.files && item.files.length) || (key === 'links' && item.links && item.links.length)).length;
+  const filterBar = `<div class="share-filter-row" role="group" aria-label="Что показать">${[['all','Все'],['text','Текст'],['files','Файлы'],['links','Ссылки']].map(([key,label]) => `<button type="button" class="share-filter ${state.shareFilter===key?'active':''} ${isGuestView && key !== 'all' && !shareCount(key) ? 'is-zero' : ''}" aria-pressed="${state.shareFilter===key}" onclick="setShareFilter('${key}')">${label}${isGuestView ? `<b>${shareCount(key)}</b>` : ''}</button>`).join('')}</div>`;
   const editor = isAdmin && draft ? renderShareEditor(draft) : '';
   const composerAction = isAdmin && !draft ? '<button class="btn btn-primary" type="button" onclick="openShareComposer()">+ Опубликовать</button>' : '';
   const archive = isAdmin && archivedItems.length ? `<details class="share-archive"><summary><span>Архив</span><span class="share-archive-count">${archivedItems.length}</span></summary>${archivedFiltered.length ? `<div class="share-list">${archivedFiltered.map(renderShareCard).join('')}</div>` : '<div class="share-archive-empty">В этой категории архивных публикаций нет.</div>'}</details>` : '';
-  return `<div class="share-page">
-    <div class="share-page-head"><button class="share-page-back" type="button" onclick="leaveSharePage()" aria-label="Назад">←</button><div class="share-page-mark">${IC.posts}</div><div class="share-page-title"><h1>Обмен материалами</h1><p>Файлы, ссылки и важная информация</p></div>${composerAction}</div>
+  return `<div class="share-page ${isGuestView ? 'share-guest' : ''}">
+    ${isGuestView
+      ? `<div class="share-guest-head"><button class="share-home-btn" type="button" onclick="leaveSharePage()"><span aria-hidden="true">←</span> На главную</button><div class="share-guest-title"><span class="share-page-mark" aria-hidden="true">${IC.chain}</span><h1>Обмен материалами</h1><p>Здесь я делюсь файлами, ссылками и заметками. Выберите публикацию и нажмите «Открыть», чтобы посмотреть или скачать.</p></div></div>`
+      : `<div class="share-page-head"><button class="share-page-back" type="button" onclick="leaveSharePage()" aria-label="Назад">←</button><div class="share-page-mark">${IC.posts}</div><div class="share-page-title"><h1>Обмен материалами</h1><p>Файлы, ссылки и важная информация</p></div>${composerAction}</div>`}
     ${editor}
     ${(state.shareDirectToken || state.shareSpecialToken) && isGuestView ? '<button class="share-back-link" type="button" onclick="exitDirectShare()">← Все публикации</button>' : filterBar}
     ${state.shareSpecialToken && isGuestView && !state.shareDirectItem ? renderSpecialShareGate() : `<section class="share-publications"><div class="share-section-heading"><h2>${(state.shareDirectToken || state.shareSpecialToken) && isGuestView ? 'Публикация' : 'Публикации'}</h2><span>${filtered.length}</span></div>${list}</section>`}
@@ -648,7 +651,7 @@ function renderShareCard(item) {
   return `<article class="share-card ${expired ? 'expired' : ''}">
     <div class="share-card-accent ${kind}"></div>
     ${expiryBadge}
-    <div class="share-card-content"><div class="share-card-author">${renderAuthorLink(item.author, 'share-publication-author')}<span class="share-kind-icon ${kind}">${mark}</span><span class="share-card-date">${formatShareDateTime(item.createdAt)}</span>${isAdminShareItem(item) ? '<span class="share-link-only">По ссылке</span>' : ''}</div>
+    <div class="share-card-content"><div class="share-card-author">${renderAuthorLink(item.author, 'share-publication-author')}<span class="share-kind-icon ${kind}">${mark}</span><span class="share-kind-label">${{ file: 'Файл', link: 'Ссылка', text: 'Текст' }[kind]}</span><span class="share-card-date">${formatShareDateTime(item.createdAt)}</span>${isAdminShareItem(item) ? '<span class="share-link-only">По ссылке</span>' : ''}</div>
       ${item.title ? `<button class="share-card-title" type="button" onclick="openShareItem(${item.id})">${escapeHtml(item.title)}</button>` : ''}
       ${item.text ? `<div class="share-card-text">${escapeHtml(item.text)}</div>` : ''}
       ${files.length ? `<div class="share-attachment-list">${files.map((file,index) => `<div class="share-attachment share-file"><span class="share-file-icon">${escapeHtml((file.name.split('.').pop() || 'FILE').slice(0,4).toUpperCase())}</span><span class="share-attachment-info"><strong>${escapeHtml(file.name)}</strong><small>${escapeHtml(file.size || '')}</small></span><a class="share-attachment-action" href="${escapeHtml(file.url)}" title="Скачать файл ${index+1}" aria-label="Скачать ${escapeHtml(file.name)}">↓</a></div>`).join('')}</div>` : ''}
