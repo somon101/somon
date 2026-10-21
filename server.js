@@ -13,7 +13,7 @@ const { createSiteStore } = require('./site');
 const cloudflareRuntime = globalThis.__SOMON_CLOUDFLARE || null;
 
 const PORT = Number(process.env.PORT) || 3000;
-const ROOT = __dirname;
+const ROOT = process.cwd();
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const UPLOADS_DIR = process.env.UPLOADS_DIR ? path.resolve(process.env.UPLOADS_DIR) : path.join(ROOT, 'uploads');
 const COOKIE_SECURE = cloudflareRuntime ? true : process.env.COOKIE_SECURE === '1';
