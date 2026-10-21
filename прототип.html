@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Portfolio</title>
+<title>Somon</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -939,7 +939,7 @@ const state = {
   pickerSelectedId: null,
   pickerNewMode: false,
   posts: [
-    { id: 1, title: 'Сайт для студии дизайна', desc: 'Полный редизайн: главная, портфолио, контакты. 6 страниц, адаптив.', photos: 6, visible: true },
+    { id: 1, title: 'Сайт для студии дизайна', desc: 'Полный редизайн: главная, галерея проектов, контакты. 6 страниц, адаптив.', photos: 6, visible: true },
     { id: 2, title: 'Мобильное приложение Delivery', desc: 'UX/UI для доставки еды. Онбординг, каталог, корзина, оплата.', photos: 12, visible: true },
     { id: 3, title: 'Лендинг для конференции', desc: 'Одностраничник с регистрацией и расписанием спикеров.', photos: 4, visible: false },
     { id: 4, title: 'Дашборд аналитики', desc: 'Веб-панель с графиками, фильтрами и экспортом данных.', photos: 8, visible: true },
@@ -1178,7 +1178,7 @@ function viewHome() {
   return `
     <div class="page-head">
       <div class="page-head-left">
-        <div class="page-title">Портфолио</div>
+        <div class="page-title">Somon</div>
         <div class="page-sub">${isPreview
           ? `Показано ${visiblePosts.length} из ${state.posts.length} — открой «Настройка показа» сверху`
           : 'Избранные проекты и кейсы'}</div>

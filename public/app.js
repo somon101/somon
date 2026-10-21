@@ -68,7 +68,7 @@ const state = {
   pickerSelectedId: null,
   pickerNewMode: false,
   posts: [
-    { id: 1, title: 'Сайт для студии дизайна', desc: 'Полный редизайн: главная, портфолио, контакты. 6 страниц, адаптив.', photos: 6, visible: true },
+    { id: 1, title: 'Сайт для студии дизайна', desc: 'Полный редизайн: главная, галерея проектов, контакты. 6 страниц, адаптив.', photos: 6, visible: true },
     { id: 2, title: 'Мобильное приложение Delivery', desc: 'UX/UI для доставки еды. Онбординг, каталог, корзина, оплата.', photos: 12, visible: true },
     { id: 3, title: 'Лендинг для конференции', desc: 'Одностраничник с регистрацией и расписанием спикеров.', photos: 4, visible: false },
     { id: 4, title: 'Дашборд аналитики', desc: 'Веб-панель с графиками, фильтрами и экспортом данных.', photos: 8, visible: true },
@@ -142,6 +142,7 @@ let lastSynced = null;
 let syncTimer = null;
 let shareCountdownInterval = null;
 let needsSetup = false;
+let setupRequiresToken = false;
 let profilePhotoObjectUrl = '';
 let profileCollectionCoverObjectUrl = '';
 let profileCollectionCoverRemoved = false;
@@ -213,6 +214,7 @@ async function refreshData() {
   state.publicAuthor = data.publicAuthor || (role ? { ...(data.profile || {}), login: state.userLogin } : null);
   if (!state.sitePreview) state.site = data.site || null;
   needsSetup = data.needsSetup === true;
+  setupRequiresToken = data.setupRequiresToken === true;
   state.tasks = Array.isArray(data.tasks) ? data.tasks : [];
   state.characters = Array.isArray(data.characters) ? data.characters : [];
   state.nationalities = Array.isArray(data.nationalities) ? data.nationalities : [];
@@ -553,7 +555,7 @@ function projectGalleryPhotos(project) {
 function viewHome() {
   const projects = orderedProjects(state.posts.filter(project => project.visible));
   const materialsButton = viewRole() === 'guest' ? `<button class="btn btn-ghost" type="button" onclick="go('materials')">${IC.chain} Обмен материалами</button>` : '';
-  return `<button class="breadcrumb" type="button" onclick="go('home')">← На главную</button><div class="page-head"><div class="page-head-left"><div class="page-title">Портфолио</div><div class="page-sub">Мои проекты — ${projects.length}</div></div>${materialsButton ? `<div class="page-actions">${materialsButton}</div>` : ''}</div>${projects.length ? `<div class="feed">${projects.map((project, index) => cardHTML(project, index)).join('')}</div>` : '<div class="empty">Пока нет опубликованных проектов.</div>'}`;
+  return `<button class="breadcrumb" type="button" onclick="go('home')">← На главную</button><div class="page-head"><div class="page-head-left"><div class="page-title">Somon</div><div class="page-sub">Мои проекты — ${projects.length}</div></div>${materialsButton ? `<div class="page-actions">${materialsButton}</div>` : ''}</div>${projects.length ? `<div class="feed">${projects.map((project, index) => cardHTML(project, index)).join('')}</div>` : '<div class="empty">Пока нет опубликованных проектов.</div>'}`;
 }
 
 /* ============ SHARE MATERIALS ============ */
@@ -3035,6 +3037,7 @@ function viewSetup() {
         <div class="form-group"><label>Логин</label><input id="su-login" placeholder="Логин администратора" autofocus></div>
         <div class="form-group"><label>Пароль</label><input id="su-pass" type="password" placeholder="Минимум 6 символов"></div>
         <div class="form-group"><label>Повторите пароль</label><input id="su-pass2" type="password" placeholder="Ещё раз"></div>
+        ${setupRequiresToken ? '<div class="form-group"><label>Ключ первоначальной настройки Cloudflare</label><input id="su-token" type="password" autocomplete="off" placeholder="Секрет SETUP_TOKEN"></div>' : ''}
         <button class="btn btn-primary" style="width:100%; padding:12px; margin-top:6px;" onclick="doSetup()">Создать</button>
       </div>
     </div>
@@ -3047,9 +3050,10 @@ async function doSetup() {
   if (!login) { document.getElementById('su-login').focus(); return; }
   if (pass.length < 6) { alert('Пароль должен быть минимум 6 символов'); return; }
   if (pass !== pass2) { alert('Пароли не совпадают'); return; }
+  const setupToken = setupRequiresToken ? document.getElementById('su-token').value : '';
   let res;
   try {
-    res = await fetch('/api/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login, password: pass }) });
+    res = await fetch('/api/setup', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(setupToken ? { 'X-Somon-Setup-Token': setupToken } : {}) }, body: JSON.stringify({ login, password: pass }) });
   } catch (e) { alert('Нет соединения с сервером'); return; }
   const data = await res.json();
   if (!data.ok) { alert(data.error || 'Ошибка'); return; }

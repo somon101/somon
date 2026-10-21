@@ -1,12 +1,14 @@
 {
-  "name": "portfolio",
+  "name": "somon",
   "version": "1.0.0",
   "private": true,
-  "description": "Личное портфолио с панелью задач, перцепцией (кем меня видят), персонажами и галереей проектов. Полный стек: Express + SQLite (node:sqlite) + авторизация по сессиям.",
+  "description": "Сайт Somon с панелью задач, перцепцией (кем меня видят), персонажами и галереей проектов. Полный стек: Express + SQLite (node:sqlite) + авторизация по сессиям.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
+    "deploy": "wrangler deploy",
+    "cf:dev": "wrangler dev",
     "test": "node test/smoke.js"
   },
   "engines": {
@@ -16,5 +18,8 @@
     "express": "^4.21.2",
     "multer": "^2.4.0",
     "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "wrangler": "^4.151.3"
   }
 }

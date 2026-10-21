@@ -1,6 +1,8 @@
 node_modules/
 data/
 uploads/
+data-demo/
+uploads-demo/
 *.log
 .DS_Store
 desktop.ini

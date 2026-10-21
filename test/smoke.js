@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = 3977;
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'portfolio-smoke-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'somon-smoke-'));
 
 const child = spawn(process.execPath, ['server.js'], {
   cwd: ROOT,

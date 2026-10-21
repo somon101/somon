@@ -1,9 +1,9 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title Portfolio
+title Somon
 echo ============================================
-echo   Portfolio - запуск сервера
+echo   Somon - запуск сервера
 echo   Адрес: http://localhost:3000
 echo   Остановка: Ctrl+C
 echo ============================================

@@ -226,7 +226,7 @@ function siteHeroHalo(d) {
   const words = name.trim().split(/\s+/).filter(Boolean);
   const nameHTML = words.length > 1
     ? `${escapeHtml(words.slice(0, -1).join(' '))} <em>${escapeHtml(words[words.length - 1])}</em>`
-    : escapeHtml(words[0] || 'Портфолио');
+    : escapeHtml(words[0] || 'Somon');
   const visibleProjects = state.posts.filter(p => p.visible);
   const panels = siteHaloPanels(d);
   // Чтобы кольцо выглядело полным, добиваем круг копиями панелей до 12 мест (копии скрыты от читалок и фокуса).
@@ -237,7 +237,7 @@ function siteHeroHalo(d) {
   const hint = !sxStore.get('sx-visited') ? `<div class="sx-scroll-hint" id="sx-scroll-hint"><span>Прокрутите, чтобы исследовать</span><svg viewBox="0 0 12 40" aria-hidden="true"><path d="M6 0V38M1 33l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1"/></svg></div>` : '';
   return `<section class="sx-section sx-hero sx-halo" id="site-top" data-sx-section="top" aria-labelledby="sx-hero-title">
     <div class="sx-halo-head">
-      <p class="sx-eyebrow">Портфолио</p>
+      <p class="sx-eyebrow">Somon</p>
       <h1 class="sx-halo-name" id="sx-hero-title">${nameHTML}</h1>
       ${author.bio ? `<p class="sx-halo-lead">${escapeHtml(author.bio)}</p>` : ''}
       <div class="sx-halo-cta">
@@ -345,14 +345,14 @@ function siteHero(d) {
   const author = getPublicAuthor();
   const name = (state.publicAuthor && state.publicAuthor.name) || '';
   const words = name.trim().split(/\s+/).filter(Boolean);
-  const nameHTML = words.length ? words.map((w, i) => `<span class="sx-name-line" style="--i:${i}">${escapeHtml(w)}</span>`).join('') : '<span class="sx-name-line">Портфолио</span>';
+  const nameHTML = words.length ? words.map((w, i) => `<span class="sx-name-line" style="--i:${i}">${escapeHtml(w)}</span>`).join('') : '<span class="sx-name-line">Somon</span>';
   const photo = author.photo ? `<figure class="sx-portrait"><div class="sx-portrait-inner"><img src="${escapeHtml(author.photo)}" alt="${escapeHtml(name ? `Портрет: ${name}` : 'Портрет автора')}" style="object-position:${getProfilePhotoPosition(author).x}% ${getProfilePhotoPosition(author).y}%" fetchpriority="high"></div></figure>` : '';
   const traits = d.characteristics.length ? `<ul class="sx-traits">${d.characteristics.map(t => `<li>${escapeHtml(t.text)}</li>`).join('')}</ul>` : '';
   const showHint = !sxStore.get('sx-visited');
   return `<section class="sx-section sx-hero ${photo ? '' : 'no-photo'}" id="site-top" data-sx-section="top" aria-labelledby="sx-hero-title">
     <div class="sx-hero-forms" aria-hidden="true"><span class="sx-form sx-form-disc"></span><span class="sx-form sx-form-rod"></span><span class="sx-form sx-form-orb"></span></div>
     <div class="sx-hero-copy">
-      <p class="sx-eyebrow">Портфолио</p>
+      <p class="sx-eyebrow">Somon</p>
       <h1 class="sx-name" id="sx-hero-title">${nameHTML}</h1>
       ${author.bio ? `<p class="sx-lead">${escapeHtml(author.bio)}</p>` : ''}
       ${traits}
@@ -404,7 +404,7 @@ function siteProjectsSummary(total, restCount) {
   const tech = siteProjectTechnologies();
   return `<div class="sx-proj-summary">
     <p class="sx-proj-number" aria-hidden="true">${total}</p>
-    <h3>${plural(total, 'проект', 'проекта', 'проектов')} в портфолио</h3>
+    <h3>${plural(total, 'проект', 'проекта', 'проектов')} на сайте Somon</h3>
     <p class="sx-proj-lead">Выше — избранное.${restCount ? ` Остальные ${restCount} ${plural(restCount, 'проект', 'проекта', 'проектов')}` : ' Все работы'} с фотографиями и описаниями — в папке.</p>
     ${tech.length ? `<ul class="sx-proj-tech" aria-label="Технологии в моих проектах">${tech.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>` : ''}
     <button class="sx-pill" type="button" onclick="go('gallery')"><span>Смотреть все проекты</span><span class="sx-pill-icon" aria-hidden="true">→</span></button>
@@ -573,7 +573,7 @@ function siteContacts(d) {
       ${state.posts.some(p => p.visible) ? `<button class="sx-pill sx-pill-ghost" type="button" onclick="go('gallery')"><span>Посмотреть проекты</span><span class="sx-pill-icon" aria-hidden="true">→</span></button>` : ''}
     </div>
     ${author.photo ? `<figure class="sx-contacts-photo sx-reveal"><img src="${escapeHtml(author.photo)}" alt="${escapeHtml(name ? `Фотография: ${name}` : 'Фотография автора')}" loading="lazy" decoding="async"></figure>` : ''}
-    <p class="sx-footer">${escapeHtml(name || 'Портфолио')} · ${new Date().getFullYear()}</p>
+    <p class="sx-footer">${escapeHtml(name || 'Somon')} · ${new Date().getFullYear()}</p>
   </section>`;
 }
 

@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "somon",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-21",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/uploads/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "APP", "class_name": "SomonApp" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SomonApp"] }],
+  "workers_dev": true,
+  "observability": { "enabled": true }
+}

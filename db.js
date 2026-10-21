@@ -6,14 +6,35 @@ const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { hashPassword } = require('./auth');
 
+// Workers use SQLite-backed Durable Object storage through the same small
+// synchronous interface as node:sqlite. Local development keeps DatabaseSync.
+const cloudflareRuntime = globalThis.__SOMON_CLOUDFLARE || null;
+
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
 const DB_PATH = path.join(DATA_DIR, 'app.db');
-fs.mkdirSync(DATA_DIR, { recursive: true });
+if (!cloudflareRuntime) fs.mkdirSync(DATA_DIR, { recursive: true });
 
-const db = new DatabaseSync(DB_PATH);
+function createDurableObjectDatabase(sql) {
+  return {
+    exec(query) { sql.exec(query); },
+    prepare(query) {
+      return {
+        get(...values) { return sql.exec(query, ...values).toArray()[0]; },
+        all(...values) { return sql.exec(query, ...values).toArray(); },
+        run(...values) {
+          sql.exec(query, ...values);
+          const row = sql.exec('SELECT changes() AS changes, last_insert_rowid() AS lastInsertRowid').toArray()[0];
+          return { changes: Number(row.changes), lastInsertRowid: Number(row.lastInsertRowid) };
+        },
+      };
+    },
+  };
+}
+
+const db = cloudflareRuntime ? createDurableObjectDatabase(cloudflareRuntime.sql) : new DatabaseSync(DB_PATH);
 
 db.exec(`
-  PRAGMA journal_mode = WAL;
+  ${cloudflareRuntime ? '' : 'PRAGMA journal_mode = WAL;'}
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     login TEXT UNIQUE NOT NULL,
@@ -79,17 +100,19 @@ db.exec(`
 `);
 
 // Extend databases created by earlier versions of material exchange.
-const shareColumns = new Set(db.prepare('PRAGMA table_info(share_items)').all().map(column => column.name));
-for (const [name, type] of [
-  ['links_json', "TEXT NOT NULL DEFAULT '[]'"],
-  ['files_json', "TEXT NOT NULL DEFAULT '[]'"],
-  ['access', "TEXT NOT NULL DEFAULT 'public'"],
-  ['token', "TEXT NOT NULL DEFAULT ''"],
-]) {
-  if (!shareColumns.has(name)) db.exec(`ALTER TABLE share_items ADD COLUMN ${name} ${type}`);
-}
-for (const row of db.prepare("SELECT id FROM share_items WHERE token = ''").all()) {
-  db.prepare('UPDATE share_items SET token = ? WHERE id = ?').run(crypto.randomBytes(24).toString('base64url'), row.id);
+if (!cloudflareRuntime) {
+  const shareColumns = new Set(db.prepare('PRAGMA table_info(share_items)').all().map(column => column.name));
+  for (const [name, type] of [
+    ['links_json', "TEXT NOT NULL DEFAULT '[]'"],
+    ['files_json', "TEXT NOT NULL DEFAULT '[]'"],
+    ['access', "TEXT NOT NULL DEFAULT 'public'"],
+    ['token', "TEXT NOT NULL DEFAULT ''"],
+  ]) {
+    if (!shareColumns.has(name)) db.exec(`ALTER TABLE share_items ADD COLUMN ${name} ${type}`);
+  }
+  for (const row of db.prepare("SELECT id FROM share_items WHERE token = ''").all()) {
+    db.prepare('UPDATE share_items SET token = ? WHERE id = ?').run(crypto.randomBytes(24).toString('base64url'), row.id);
+  }
 }
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_share_items_token ON share_items(token)');
 
@@ -144,7 +167,7 @@ const DEMO = {
   ],
   profile: { name: 'Иван Иванов', bio: 'Дизайнер и разработчик интерфейсов' },
   posts: [
-    { id: 1, title: 'Сайт для студии дизайна', desc: 'Полный редизайн: главная, портфолио, контакты. 6 страниц, адаптив.', photos: [], visible: true },
+    { id: 1, title: 'Сайт для студии дизайна', desc: 'Полный редизайн: главная, галерея проектов, контакты. 6 страниц, адаптив.', photos: [], visible: true },
     { id: 2, title: 'Мобильное приложение Delivery', desc: 'UX/UI для доставки еды. Онбординг, каталог, корзина, оплата.', photos: [], visible: true },
     { id: 3, title: 'Лендинг для конференции', desc: 'Одностраничник с регистрацией и расписанием спикеров.', photos: [], visible: false },
     { id: 4, title: 'Дашборд аналитики', desc: 'Веб-панель с графиками, фильтрами и экспортом данных.', photos: [], visible: true },
