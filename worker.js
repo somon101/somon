@@ -1,7 +1,9 @@
 import { createServer } from 'node:http';
 import { handleAsNodeRequest } from 'cloudflare:node';
 
-const PORT = 8787;
+// Let the Workers HTTP bridge allocate a port so it cannot collide with
+// Wrangler's local server or another Node HTTP server in the same isolate.
+const PORT = 0;
 const FILE_CHUNK_BYTES = 1024 * 1024;
 
 function createFileStore(sql) {
@@ -76,10 +78,10 @@ export class SomonApp {
   }
 
   async fetch(request) {
-    await this.getServer();
+    const server = await this.getServer();
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/_migration/')) return this.handleMigration(request, url);
-    return handleAsNodeRequest(PORT, request);
+    return handleAsNodeRequest(server.address().port, request);
   }
 
   checkMigrationToken(request) {
