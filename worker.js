@@ -6,7 +6,8 @@ import { handleAsNodeRequest } from 'cloudflare:node';
 const PORT = 0;
 const FILE_CHUNK_BYTES = 1024 * 1024;
 
-function createFileStore(sql) {
+function createFileStore(getSql) {
+  const sql = getSql();
   sql.exec(`CREATE TABLE IF NOT EXISTS uploaded_file_chunks (
     file_key TEXT NOT NULL,
     part_number INTEGER NOT NULL,
@@ -18,6 +19,7 @@ function createFileStore(sql) {
 
   return {
     async put(key, value, options = {}) {
+      const sql = getSql();
       const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
       const contentType = options.httpMetadata?.contentType || 'application/octet-stream';
       sql.exec('DELETE FROM uploaded_file_chunks WHERE file_key = ?', key);
@@ -36,6 +38,7 @@ function createFileStore(sql) {
       }
     },
     async get(key) {
+      const sql = getSql();
       const chunks = sql.exec(
         'SELECT content_type, data FROM uploaded_file_chunks WHERE file_key = ? ORDER BY part_number', key,
       ).toArray();
@@ -47,6 +50,7 @@ function createFileStore(sql) {
       };
     },
     async delete(key) {
+      const sql = getSql();
       sql.exec('DELETE FROM uploaded_file_chunks WHERE file_key = ?', key);
     },
   };
@@ -57,16 +61,22 @@ export class SomonApp {
     this.ctx = ctx;
     this.env = env;
     this.serverPromise = null;
+    this.fileStore = null;
+  }
+
+  bindRuntime() {
+    if (!this.fileStore) this.fileStore = createFileStore(() => this.ctx.storage.sql);
+    globalThis.__SOMON_CLOUDFLARE = {
+      sql: this.ctx.storage.sql,
+      files: this.fileStore,
+      setupToken: this.env.SETUP_TOKEN || '',
+    };
   }
 
   async getServer() {
     if (!this.serverPromise) {
       this.serverPromise = (async () => {
-        globalThis.__SOMON_CLOUDFLARE = {
-          sql: this.ctx.storage.sql,
-          files: createFileStore(this.ctx.storage.sql),
-          setupToken: this.env.SETUP_TOKEN || '',
-        };
+        this.bindRuntime();
         const { app } = await import('./server.js');
         const server = createServer(app);
         server.listen(PORT);
@@ -78,7 +88,9 @@ export class SomonApp {
   }
 
   async fetch(request) {
+    this.bindRuntime();
     const server = await this.getServer();
+    this.bindRuntime();
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/_migration/')) return this.handleMigration(request, url);
     return handleAsNodeRequest(server.address().port, request);

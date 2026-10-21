@@ -10,21 +10,22 @@ const { hashPassword, verifyPassword, parseCookies } = require('./auth');
 const dbm = require('./db');
 const { createSiteStore } = require('./site');
 
-const cloudflareRuntime = globalThis.__SOMON_CLOUDFLARE || null;
+const isCloudflareRuntime = Boolean(globalThis.__SOMON_CLOUDFLARE);
+const getCloudflareRuntime = () => globalThis.__SOMON_CLOUDFLARE || null;
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = process.cwd();
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const UPLOADS_DIR = process.env.UPLOADS_DIR ? path.resolve(process.env.UPLOADS_DIR) : path.join(ROOT, 'uploads');
-const COOKIE_SECURE = cloudflareRuntime ? true : process.env.COOKIE_SECURE === '1';
+const COOKIE_SECURE = isCloudflareRuntime ? true : process.env.COOKIE_SECURE === '1';
 
-if (!cloudflareRuntime) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+if (!isCloudflareRuntime) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 dbm.seed();
 const siteStore = createSiteStore(dbm.db);
 
 const app = express();
 app.disable('x-powered-by');
-if (cloudflareRuntime || process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
+if (isCloudflareRuntime || process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
 app.use(express.json({ limit: '10mb' }));
 
 // Базовые security-заголовки.
@@ -44,7 +45,7 @@ app.use((req, res, next) => {
   next();
 });
 
-if (!cloudflareRuntime) {
+if (!isCloudflareRuntime) {
   app.use(express.static(PUBLIC_DIR));
   app.use('/uploads', express.static(path.join(UPLOADS_DIR, 'public'), {
     setHeaders(res) { res.setHeader('X-Content-Type-Options', 'nosniff'); },
@@ -80,15 +81,15 @@ function humanSize(bytes) {
 
 async function deleteStoredFile(scope, name) {
   const filename = path.basename(name);
-  if (cloudflareRuntime) return cloudflareRuntime.files.delete(`${scope}/${filename}`);
+  if (isCloudflareRuntime) return getCloudflareRuntime().files.delete(`${scope}/${filename}`);
   const filePath = path.join(UPLOADS_DIR, scope, filename);
   if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
 }
 
 async function sendStoredFile(res, scope, name, downloadName = '') {
   const filename = path.basename(name);
-  if (cloudflareRuntime) {
-    const object = await cloudflareRuntime.files.get(`${scope}/${filename}`);
+  if (isCloudflareRuntime) {
+    const object = await getCloudflareRuntime().files.get(`${scope}/${filename}`);
     if (!object) return false;
     res.setHeader('Content-Type', object.httpMetadata?.contentType || 'application/octet-stream');
     if (downloadName) res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(downloadName)}`);
@@ -105,7 +106,7 @@ async function sendStoredFile(res, scope, name, downloadName = '') {
 
 /* ---------- uploads (multer) ---------- */
 function createUploadStorage(prefix, scopeFromRequest = () => '') {
-  if (cloudflareRuntime) {
+  if (isCloudflareRuntime) {
     return {
       _handleFile(req, file, cb) {
         const scope = scopeFromRequest(req);
@@ -124,13 +125,13 @@ function createUploadStorage(prefix, scopeFromRequest = () => '') {
         file.stream.once('error', cb);
         file.stream.once('end', async () => {
           try {
-            await cloudflareRuntime.files.put(key, Buffer.concat(chunks), { httpMetadata: { contentType: file.mimetype || 'application/octet-stream' } });
+            await getCloudflareRuntime().files.put(key, Buffer.concat(chunks), { httpMetadata: { contentType: file.mimetype || 'application/octet-stream' } });
             cb(null, { destination: prefix(scope), filename, path: key, storageKey: key, size, head });
           } catch (error) { cb(error); }
         });
       },
       _removeFile(_req, file, cb) {
-        cloudflareRuntime.files.delete(file.storageKey || file.path).then(() => cb(null), cb);
+        getCloudflareRuntime().files.delete(file.storageKey || file.path).then(() => cb(null), cb);
       },
     };
   }
@@ -162,7 +163,7 @@ const upload = multer({
 });
 
 const SHARE_UPLOAD_DIR = path.join(UPLOADS_DIR, 'share');
-if (!cloudflareRuntime) fs.mkdirSync(SHARE_UPLOAD_DIR, { recursive: true });
+if (!isCloudflareRuntime) fs.mkdirSync(SHARE_UPLOAD_DIR, { recursive: true });
 const shareUpload = multer({
   storage: createUploadStorage(() => 'share/'),
   limits: { fileSize: 25 * 1024 * 1024, fieldSize: 10 * 1024 * 1024 },
@@ -193,7 +194,7 @@ function rateLimit(max, windowMs) {
     next();
   };
 }
-if (!cloudflareRuntime) {
+if (!isCloudflareRuntime) {
   setInterval(() => {
     const cutoff = Date.now() - 15 * 60 * 1000;
     for (const [ip, rec] of attempts) if (rec.start < cutoff) attempts.delete(ip);
@@ -206,7 +207,7 @@ app.get('/api/bootstrap', (req, res) => {
   const payload = {
     me: req.user ? { login: req.user.login, role: req.user.role } : null,
     needsSetup: dbm.countUsers() === 0,
-    setupRequiresToken: Boolean(cloudflareRuntime),
+    setupRequiresToken: isCloudflareRuntime,
     publicAuthor: getPublicAuthorPayload(data),
     site: siteStore.getPublic(),
   };
@@ -245,7 +246,8 @@ app.get('/api/bootstrap', (req, res) => {
 /* ---------- auth ---------- */
 app.post('/api/setup', rateLimit(10, 15 * 60 * 1000), (req, res) => {
   if (dbm.countUsers() > 0) return res.status(403).json({ ok: false, error: 'Уже настроено' });
-  if (cloudflareRuntime && (!cloudflareRuntime.setupToken || req.get('x-somon-setup-token') !== cloudflareRuntime.setupToken)) {
+  const runtime = getCloudflareRuntime();
+  if (isCloudflareRuntime && (!runtime?.setupToken || req.get('x-somon-setup-token') !== runtime.setupToken)) {
     return res.status(403).json({ ok: false, error: 'Первоначальная настройка закрыта. Укажите ключ настройки Cloudflare.' });
   }
   const { login, password } = req.body || {};
@@ -335,7 +337,7 @@ app.post('/api/upload', requireAuth, upload.single('file'), (req, res) => {
 // Защищённая отдача приватных вложений (только авторизованным).
 app.get('/api/files/:name', requireAuth, (req, res) => {
   const name = path.basename(req.params.name);
-  if (cloudflareRuntime) return sendStoredFile(res, 'private', name).then(found => { if (!found) res.status(404).send('Not found'); });
+  if (isCloudflareRuntime) return sendStoredFile(res, 'private', name).then(found => { if (!found) res.status(404).send('Not found'); });
   const fp = path.join(UPLOADS_DIR, 'private', name);
   if (!fs.existsSync(fp)) return res.status(404).send('Not found');
   res.sendFile(fp);
@@ -459,7 +461,7 @@ function parseShareExpiry(raw) {
   return parsed.toISOString();
 }
 async function removeShareUploads(files) {
-  if (cloudflareRuntime) return Promise.all((files || []).map(file => deleteStoredFile('share', file.filename)));
+  if (isCloudflareRuntime) return Promise.all((files || []).map(file => deleteStoredFile('share', file.filename)));
   for (const file of files || []) if (file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path);
 }
 function adminSharePayload(item) { return shareItemPayload(item, true); }
@@ -636,7 +638,7 @@ app.get('/api/share-files/:name', async (req, res) => {
     return res.status(403).send('Для скачивания откройте материал по действующей ссылке');
   }
   const file = item.files.find(entry => entry.name === name);
-  if (cloudflareRuntime) {
+  if (isCloudflareRuntime) {
     const found = await sendStoredFile(res, 'share', name, (file && file.originalName) || name);
     if (!found) return res.status(404).send('Файл не найден');
     dbm.recordShareFileDownload(item.id, name);
@@ -671,7 +673,7 @@ const siteUpload = multer({
 });
 
 app.get('/uploads/:name', (req, res, next) => {
-  if (!cloudflareRuntime) return next();
+  if (!isCloudflareRuntime) return next();
   return sendStoredFile(res, 'public', req.params.name).then(found => {
     if (!found) res.status(404).send('Файл не найден');
   });
@@ -700,14 +702,14 @@ app.get('/api/site/versions/:id', requireAdmin, (req, res) => {
 app.post('/api/site/upload', requireAdmin, siteUpload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ ok: false, error: 'Файл не получен' });
   // Проверяем сигнатуру файла, а не только заявленный тип.
-  const head = cloudflareRuntime ? req.file.head : Buffer.alloc(4);
-  if (!cloudflareRuntime) {
+  const head = isCloudflareRuntime ? req.file.head : Buffer.alloc(4);
+  if (!isCloudflareRuntime) {
     const fd = fs.openSync(req.file.path, 'r');
     try { fs.readSync(fd, head, 0, 4, 0); } finally { fs.closeSync(fd); }
   }
   const hex = head.toString('hex');
   if (!SITE_IMAGE_TYPES[req.file.mimetype].some(sig => hex.startsWith(sig))) {
-    if (cloudflareRuntime) await deleteStoredFile('public', req.file.filename);
+    if (isCloudflareRuntime) await deleteStoredFile('public', req.file.filename);
     else fs.unlinkSync(req.file.path);
     return res.status(400).json({ ok: false, error: 'Файл не похож на изображение JPEG, PNG, WebP или GIF' });
   }
@@ -727,7 +729,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ ok: false, error: 'Внутренняя ошибка сервера' });
 });
 
-if (!cloudflareRuntime) {
+if (!isCloudflareRuntime) {
   app.listen(PORT, () => {
     console.log(`Somon запущен: http://localhost:${PORT}`);
     if (dbm.countUsers() === 0) console.log('Первый запуск: откройте сайт и создайте администратора.');

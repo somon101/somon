@@ -8,22 +8,23 @@ const { hashPassword } = require('./auth');
 
 // Workers use SQLite-backed Durable Object storage through the same small
 // synchronous interface as node:sqlite. Local development keeps DatabaseSync.
-const cloudflareRuntime = globalThis.__SOMON_CLOUDFLARE || null;
+const isCloudflareRuntime = Boolean(globalThis.__SOMON_CLOUDFLARE);
+const getCloudflareRuntime = () => globalThis.__SOMON_CLOUDFLARE || null;
 
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(process.cwd(), 'data');
 const DB_PATH = path.join(DATA_DIR, 'app.db');
-if (!cloudflareRuntime) fs.mkdirSync(DATA_DIR, { recursive: true });
+if (!isCloudflareRuntime) fs.mkdirSync(DATA_DIR, { recursive: true });
 
-function createDurableObjectDatabase(sql) {
+function createDurableObjectDatabase(getSql) {
   return {
-    exec(query) { sql.exec(query); },
+    exec(query) { getSql().exec(query); },
     prepare(query) {
       return {
-        get(...values) { return sql.exec(query, ...values).toArray()[0]; },
-        all(...values) { return sql.exec(query, ...values).toArray(); },
+        get(...values) { return getSql().exec(query, ...values).toArray()[0]; },
+        all(...values) { return getSql().exec(query, ...values).toArray(); },
         run(...values) {
-          sql.exec(query, ...values);
-          const row = sql.exec('SELECT changes() AS changes, last_insert_rowid() AS lastInsertRowid').toArray()[0];
+          getSql().exec(query, ...values);
+          const row = getSql().exec('SELECT changes() AS changes, last_insert_rowid() AS lastInsertRowid').toArray()[0];
           return { changes: Number(row.changes), lastInsertRowid: Number(row.lastInsertRowid) };
         },
       };
@@ -31,10 +32,10 @@ function createDurableObjectDatabase(sql) {
   };
 }
 
-const db = cloudflareRuntime ? createDurableObjectDatabase(cloudflareRuntime.sql) : new DatabaseSync(DB_PATH);
+const db = isCloudflareRuntime ? createDurableObjectDatabase(() => getCloudflareRuntime().sql) : new DatabaseSync(DB_PATH);
 
 db.exec(`
-  ${cloudflareRuntime ? '' : 'PRAGMA journal_mode = WAL;'}
+  ${isCloudflareRuntime ? '' : 'PRAGMA journal_mode = WAL;'}
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     login TEXT UNIQUE NOT NULL,
@@ -100,7 +101,7 @@ db.exec(`
 `);
 
 // Extend databases created by earlier versions of material exchange.
-if (!cloudflareRuntime) {
+if (!isCloudflareRuntime) {
   const shareColumns = new Set(db.prepare('PRAGMA table_info(share_items)').all().map(column => column.name));
   for (const [name, type] of [
     ['links_json', "TEXT NOT NULL DEFAULT '[]'"],
