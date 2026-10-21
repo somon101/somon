@@ -722,6 +722,7 @@ app.use((err, req, res, next) => {
       : (req.path === '/api/site/upload' ? 'Допустимы только JPEG, PNG, WebP или GIF' : 'Ошибка загрузки файла');
     return res.status(400).json({ ok: false, error: msg });
   }
+  console.error('Somon server error:', err?.message || String(err));
   console.error(err);
   res.status(500).json({ ok: false, error: 'Внутренняя ошибка сервера' });
 });
