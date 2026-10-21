@@ -112,6 +112,23 @@ export class SomonApp {
     if (!this.checkMigrationToken(request)) return Response.json({ ok: false, error: 'Доступ запрещён' }, { status: 403 });
     const sql = this.ctx.storage.sql;
 
+    if (url.pathname === '/api/_migration/reset-admin-password' && request.method === 'POST') {
+      const imported = sql.exec('SELECT id FROM migration_state WHERE id = 1').toArray().length > 0;
+      if (!imported) return Response.json({ ok: false, error: 'База не импортирована' }, { status: 409 });
+      let payload;
+      try { payload = await request.json(); }
+      catch { return Response.json({ ok: false, error: 'Некорректный JSON' }, { status: 400 }); }
+      const passwordHash = payload?.passwordHash;
+      if (typeof passwordHash !== 'string' || !/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(passwordHash)) {
+        return Response.json({ ok: false, error: 'Некорректный хеш пароля' }, { status: 400 });
+      }
+      const admins = sql.exec("SELECT id FROM users WHERE login = 'somon' AND role = 'admin'").toArray();
+      if (admins.length !== 1) return Response.json({ ok: false, error: 'Учётная запись администратора не найдена' }, { status: 404 });
+      sql.exec('UPDATE users SET password_hash = ? WHERE id = ?', passwordHash, admins[0].id);
+      sql.exec('DELETE FROM sessions WHERE user_id = ?', admins[0].id);
+      return Response.json({ ok: true });
+    }
+
     if (url.pathname === '/api/_migration/status' && request.method === 'GET') {
       const imported = sql.exec('SELECT imported_at FROM migration_state WHERE id = 1').toArray()[0];
       return Response.json({ ok: true, imported: Boolean(imported) });
