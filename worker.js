@@ -87,7 +87,7 @@ export class SomonApp {
         const server = createServer(app);
         server.listen(PORT);
         return server;
-      })();
+      });
     }
     try { return await this.serverPromise; }
     catch (error) { this.serverPromise = null; throw error; }
