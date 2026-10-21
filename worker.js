@@ -1,10 +1,13 @@
 import { createServer } from 'node:http';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { handleAsNodeRequest } from 'cloudflare:node';
 
 // Let the Workers HTTP bridge allocate a port so it cannot collide with
 // Wrangler's local server or another Node HTTP server in the same isolate.
 const PORT = 0;
 const FILE_CHUNK_BYTES = 1024 * 1024;
+const runtimeContext = new AsyncLocalStorage();
+globalThis.__SOMON_CLOUDFLARE_CONTEXT = runtimeContext;
 
 function createFileStore(getSql) {
   const sql = getSql();
@@ -64,19 +67,22 @@ export class SomonApp {
     this.fileStore = null;
   }
 
-  bindRuntime() {
-    if (!this.fileStore) this.fileStore = createFileStore(() => this.ctx.storage.sql);
-    globalThis.__SOMON_CLOUDFLARE = {
+  getRuntime() {
+    const runtime = {
       sql: this.ctx.storage.sql,
-      files: this.fileStore,
+      files: null,
       setupToken: this.env.SETUP_TOKEN || '',
     };
+    if (!this.fileStore) {
+      this.fileStore = runtimeContext.run(runtime, () => createFileStore(() => this.ctx.storage.sql));
+    }
+    runtime.files = this.fileStore;
+    return runtime;
   }
 
-  async getServer() {
+  async getServer(runtime) {
     if (!this.serverPromise) {
-      this.serverPromise = (async () => {
-        this.bindRuntime();
+      this.serverPromise = runtimeContext.run(runtime, async () => {
         const { app } = await import('./server.js');
         const server = createServer(app);
         server.listen(PORT);
@@ -88,12 +94,13 @@ export class SomonApp {
   }
 
   async fetch(request) {
-    this.bindRuntime();
-    const server = await this.getServer();
-    this.bindRuntime();
-    const url = new URL(request.url);
-    if (url.pathname.startsWith('/api/_migration/')) return this.handleMigration(request, url);
-    return handleAsNodeRequest(server.address().port, request);
+    const runtime = this.getRuntime();
+    return runtimeContext.run(runtime, async () => {
+      const server = await this.getServer(runtime);
+      const url = new URL(request.url);
+      if (url.pathname.startsWith('/api/_migration/')) return this.handleMigration(request, url);
+      return handleAsNodeRequest(server.address().port, request);
+    });
   }
 
   checkMigrationToken(request) {
@@ -160,7 +167,7 @@ export class SomonApp {
       }
       const bytes = new Uint8Array(await request.arrayBuffer());
       if (bytes.length > 25 * 1024 * 1024) return Response.json({ ok: false, error: 'Недопустимый размер файла' }, { status: 413 });
-      await globalThis.__SOMON_CLOUDFLARE.files.put(`${scope}/${name}`, bytes, {
+      await this.getRuntime().files.put(`${scope}/${name}`, bytes, {
         httpMetadata: { contentType: request.headers.get('content-type') || 'application/octet-stream' },
       });
       return Response.json({ ok: true });

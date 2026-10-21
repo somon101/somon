@@ -10,8 +10,8 @@ const { hashPassword, verifyPassword, parseCookies } = require('./auth');
 const dbm = require('./db');
 const { createSiteStore } = require('./site');
 
-const isCloudflareRuntime = Boolean(globalThis.__SOMON_CLOUDFLARE);
-const getCloudflareRuntime = () => globalThis.__SOMON_CLOUDFLARE || null;
+const getCloudflareRuntime = () => globalThis.__SOMON_CLOUDFLARE_CONTEXT?.getStore?.() || null;
+const isCloudflareRuntime = Boolean(getCloudflareRuntime());
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = process.cwd();

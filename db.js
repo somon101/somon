@@ -8,8 +8,8 @@ const { hashPassword } = require('./auth');
 
 // Workers use SQLite-backed Durable Object storage through the same small
 // synchronous interface as node:sqlite. Local development keeps DatabaseSync.
-const isCloudflareRuntime = Boolean(globalThis.__SOMON_CLOUDFLARE);
-const getCloudflareRuntime = () => globalThis.__SOMON_CLOUDFLARE || null;
+const getCloudflareRuntime = () => globalThis.__SOMON_CLOUDFLARE_CONTEXT?.getStore?.() || null;
+const isCloudflareRuntime = Boolean(getCloudflareRuntime());
 
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(process.cwd(), 'data');
 const DB_PATH = path.join(DATA_DIR, 'app.db');
