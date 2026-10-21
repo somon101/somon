@@ -1136,3 +1136,67 @@ body.sx-dark .share-guest .share-filter.is-zero { opacity: 0.45; }
   .sx-projects .sx-proj-split .sx-folder { --w: min(58vw, 230px); order: -1; justify-self: center; }
   .sx-projects .sx-proj-split .sx-proj-summary .sx-pill { width: 100%; justify-content: space-between; }
 }
+
+/* На узких экранах кольцо становится простой сеткой: показываем каждую панель один раз. */
+@media (max-width: 860px) {
+  .sx-hero.sx-halo {
+    height: auto;
+    min-height: 0;
+    gap: 20px;
+    padding: calc(var(--sx-nav-h) + 32px) var(--sx-gutter) 48px;
+  }
+  .sx-halo-head { width: 100%; gap: 12px; }
+  .sx-halo-name { max-width: 100%; font-size: clamp(42px, 10vw, 68px); overflow-wrap: anywhere; }
+  .sx-halo-stage { flex: 0 0 auto; width: min(100%, 720px); min-height: 0; margin: 0; overflow: visible; perspective: none; }
+  .sx-halo-stage::before, .sx-halo-card, .sx-halo-lines, .sx-halo-arrows { display: none; }
+  .sx-halo-world { position: static; display: grid; justify-items: center; gap: 18px; transform: none !important; }
+  .sx-halo-portrait { position: relative; left: auto; bottom: auto; width: min(64vw, 280px); height: auto; aspect-ratio: 4 / 5; transform: none; }
+  .sx-halo-ring {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+    justify-content: center;
+    align-items: stretch;
+    gap: 10px;
+    width: min(100%, 560px);
+    height: auto;
+    transform: none !important;
+    animation: none !important;
+    will-change: auto;
+  }
+  .sx-halo-panel {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 68px;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 16px;
+    transform: none !important;
+  }
+  .sx-halo-panel[aria-hidden="true"] { display: none; }
+  .sx-halo-obj { width: 38px; height: 38px; }
+  .sx-halo-panel b { font-size: 14px; }
+  .sx-halo-panel small { display: block; font-size: 11px; }
+  .sx-halo-photo {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    align-content: center;
+    gap: 10px;
+    min-height: 76px;
+    padding: 8px;
+  }
+  .sx-halo-photo img { width: 56px; height: 56px; min-height: 0; border-radius: 11px; }
+  .sx-halo-photo .sx-halo-cap { position: static; min-width: 0; padding: 0; background: none; }
+  .sx-halo-cap b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .sx-halo-cap small { color: var(--sx-graphite); }
+  .sx-halo-stage { cursor: auto; }
+}
+@media (max-width: 480px) {
+  .sx-halo-ring { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .sx-halo-panel { min-height: 60px; }
+  .sx-halo-photo { grid-template-columns: 50px minmax(0, 1fr); min-height: 66px; }
+  .sx-halo-photo img { width: 50px; height: 50px; }
+}
