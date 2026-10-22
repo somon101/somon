@@ -72,6 +72,7 @@ export class SomonApp {
       sql: this.ctx.storage.sql,
       files: null,
       setupToken: this.env.SETUP_TOKEN || '',
+      passwordResetToken: this.env.PASSWORD_RESET_TOKEN || this.env.SETUP_TOKEN || '',
     };
     if (!this.fileStore) {
       this.fileStore = runtimeContext.run(runtime, () => createFileStore(() => this.ctx.storage.sql));

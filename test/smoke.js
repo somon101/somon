@@ -76,7 +76,7 @@ async function main() {
   const mb = await (await fetch(base + '/api/bootstrap', { headers: { Cookie: 'sid=' + memberSid } })).json();
   check('user: без задач и списка пользователей', mb.me.role === 'user' && mb.tasks === undefined && mb.users === undefined);
 
-  r = await fetch(base + '/api/users', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: 'sid=' + sid }, body: JSON.stringify({ login: 'tempuser', password: 'pw123', role: 'admin' }) });
+  r = await fetch(base + '/api/users', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: 'sid=' + sid }, body: JSON.stringify({ login: 'tempuser', password: 'pw1234', passwordConfirm: 'pw1234', role: 'admin' }) });
   const created = await r.json();
   check('создание пользователя с ролью admin', created.ok === true && created.user.status === 'Админ');
   const uid = created.user.id;
@@ -85,7 +85,7 @@ async function main() {
   r = await fetch(base + '/api/users/' + uid, { method: 'DELETE', headers: { Cookie: 'sid=' + sid } });
   check('удаление пользователя', (await r.json()).ok === true);
 
-  r = await fetch(base + '/api/me/password', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: 'sid=' + sid }, body: JSON.stringify({ current: 'secret123', next: 'newpass123' }) });
+  r = await fetch(base + '/api/me/password', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: 'sid=' + sid }, body: JSON.stringify({ current: 'secret123', next: 'newpass123', confirm: 'newpass123' }) });
   check('смена собственного пароля', (await r.json()).ok === true);
 
   const fd = new FormData();

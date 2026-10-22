@@ -275,6 +275,9 @@ function getSessionUser(token) {
 function deleteSession(token) {
   if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
 }
+function deleteSessionsForUser(userId) {
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(Number(userId));
+}
 
 /* ---------- guest material exchange ---------- */
 function listShareItems(includeExpired = false) {
@@ -380,7 +383,7 @@ function deleteShareItem(id) {
 module.exports = {
   db, seed, getData, setData,
   getUserByLogin, getUserById, listUsers, countUsers, createUser, updateUser, deleteUser,
-  createSession, getSessionUser, deleteSession,
+  createSession, getSessionUser, deleteSession, deleteSessionsForUser,
   listShareItems, createShareItem, getShareItem, getShareItemByToken, findActiveShareFile, updateShareItem, deleteShareItem,
   createShareLink, getShareLinkById, getShareLinkByToken, listShareLinks, deleteShareLink,
   recordShareView, recordShareFileDownload, getShareStats,

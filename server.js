@@ -34,7 +34,7 @@ app.use((req, res, next) => {
   // SAMEORIGIN: редактор публичной страницы показывает предпросмотр во фрейме своего же сайта.
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=()');
   next();
 });
 
@@ -273,6 +273,29 @@ app.post('/api/login', rateLimit(10, 15 * 60 * 1000), (req, res) => {
   res.json({ ok: true, role: user.role, login: user.login });
 });
 
+function secretsMatch(provided, expected) {
+  const actualBytes = Buffer.from(String(provided || ''), 'utf8');
+  const expectedBytes = Buffer.from(String(expected || ''), 'utf8');
+  return actualBytes.length > 0 && actualBytes.length === expectedBytes.length && crypto.timingSafeEqual(actualBytes, expectedBytes);
+}
+
+app.post('/api/password/reset', rateLimit(5, 15 * 60 * 1000), (req, res) => {
+  const runtime = getCloudflareRuntime();
+  const expectedKey = runtime?.passwordResetToken || runtime?.setupToken || process.env.PASSWORD_RESET_TOKEN || process.env.SETUP_TOKEN || '';
+  if (!expectedKey) return res.status(503).json({ ok: false, error: 'Сброс пароля не настроен. Добавьте PASSWORD_RESET_TOKEN в секреты Cloudflare.' });
+  const { login, recoveryKey, password, confirm } = req.body || {};
+  if (!String(login || '').trim() || !recoveryKey || !password || String(password).length < 6 || password !== confirm) {
+    return res.status(400).json({ ok: false, error: 'Проверьте логин, ключ и совпадение паролей (минимум 6 символов).' });
+  }
+  const user = dbm.getUserByLogin(login);
+  if (!secretsMatch(recoveryKey, expectedKey) || !user || user.role !== 'admin') {
+    return res.status(403).json({ ok: false, error: 'Неверный ключ или логин администратора.' });
+  }
+  dbm.updateUser(user.id, { password: String(password) });
+  dbm.deleteSessionsForUser(user.id);
+  res.json({ ok: true });
+});
+
 app.post('/api/logout', (req, res) => {
   const token = parseCookies(req).sid;
   dbm.deleteSession(token);
@@ -282,9 +305,9 @@ app.post('/api/logout', (req, res) => {
 
 // Смена собственного пароля (нужно ввести текущий).
 app.post('/api/me/password', requireAuth, (req, res) => {
-  const { current, next } = req.body || {};
-  if (!current || !next || String(next).length < 6) {
-    return res.status(400).json({ ok: false, error: 'Укажите текущий пароль и новый (минимум 6 символов)' });
+  const { current, next, confirm } = req.body || {};
+  if (!current || !next || String(next).length < 6 || next !== confirm) {
+    return res.status(400).json({ ok: false, error: 'Укажите текущий пароль, новый пароль дважды (минимум 6 символов).' });
   }
   const user = dbm.getUserByLogin(req.user.login);
   if (!user || !verifyPassword(current, user.password_hash)) {
@@ -345,9 +368,9 @@ app.get('/api/files/:name', requireAuth, (req, res) => {
 
 /* ---------- users CRUD ---------- */
 app.post('/api/users', requireAdmin, (req, res) => {
-  const { login, password, role } = req.body || {};
+  const { login, password, passwordConfirm, role } = req.body || {};
   if (!login || !String(login).trim()) return res.status(400).json({ ok: false, error: 'Логин обязателен' });
-  if (!password) return res.status(400).json({ ok: false, error: 'Пароль обязателен' });
+  if (!password || String(password).length < 6 || password !== passwordConfirm) return res.status(400).json({ ok: false, error: 'Укажите совпадающий пароль дважды (минимум 6 символов).' });
   if (dbm.getUserByLogin(login)) return res.status(409).json({ ok: false, error: 'Такой логин уже существует' });
   const userRole = role === 'admin' ? 'admin' : 'user';
   const id = dbm.createUser(login, password, userRole);
@@ -358,7 +381,7 @@ app.put('/api/users/:id', requireAdmin, (req, res) => {
   const id = Number(req.params.id);
   const user = dbm.getUserById(id);
   if (!user) return res.status(404).json({ ok: false, error: 'Пользователь не найден' });
-  const { login, password, role } = req.body || {};
+  const { login, password, passwordConfirm, role } = req.body || {};
   const fields = {};
   if (login !== undefined && String(login).trim()) {
     const newLogin = String(login).trim();
@@ -366,6 +389,7 @@ app.put('/api/users/:id', requireAdmin, (req, res) => {
     if (dup && dup.id !== id) return res.status(409).json({ ok: false, error: 'Такой логин уже существует' });
     fields.login = newLogin;
   }
+  if (password && (String(password).length < 6 || password !== passwordConfirm)) return res.status(400).json({ ok: false, error: 'Укажите совпадающий пароль дважды (минимум 6 символов).' });
   if (password) fields.password = String(password);
   if (role === 'admin' || role === 'user') {
     if (role === 'user' && id === req.user.id) return res.status(400).json({ ok: false, error: 'Нельзя понизить собственную роль' });

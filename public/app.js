@@ -7,6 +7,7 @@ const IC = {
   users: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
   profile: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
   eye: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`,
+  eyeOff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 002.8 2.8"/><path d="M9.9 5.2A11 11 0 0112 5c7 0 11 7 11 7a15.5 15.5 0 01-4 4.7"/><path d="M6.2 6.2C2.8 8.3 1 12 1 12s4 7 11 7a10.8 10.8 0 004-.8"/></svg>`,
   logout: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>`,
   home: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M9 22V12h6v10"/></svg>`,
   chain: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg>`,
@@ -143,11 +144,30 @@ let syncTimer = null;
 let shareCountdownInterval = null;
 let needsSetup = false;
 let setupRequiresToken = false;
+let passwordResetView = false;
+let activeTaskRecognition = null;
+let taskSpeechActive = false;
+let taskSpeechRun = 0;
 let profilePhotoObjectUrl = '';
 let profileCollectionCoverObjectUrl = '';
 let profileCollectionCoverRemoved = false;
 let profileCropTouched = false;
 let profileCropDrag = null;
+
+function passwordInputMarkup(id, placeholder, autocomplete = 'current-password', extraAttributes = '') {
+  return `<span class="password-input-wrap"><input id="${id}" type="password" autocomplete="${autocomplete}" placeholder="${escapeHtml(placeholder)}" ${extraAttributes}><button class="password-visibility-toggle" type="button" onclick="togglePasswordVisibility('${id}', this)" aria-label="Показать пароль" title="Показать пароль" aria-pressed="false">${IC.eye}</button></span>`;
+}
+function togglePasswordVisibility(id, button) {
+  const input = document.getElementById(id);
+  if (!input || !button) return;
+  const visible = input.type === 'password';
+  input.type = visible ? 'text' : 'password';
+  button.innerHTML = visible ? IC.eyeOff : IC.eye;
+  button.setAttribute('aria-label', visible ? 'Скрыть пароль' : 'Показать пароль');
+  button.title = visible ? 'Скрыть пароль' : 'Показать пароль';
+  button.setAttribute('aria-pressed', String(visible));
+  input.focus({ preventScroll: true });
+}
 
 function dataKey() {
   return JSON.stringify({
@@ -418,6 +438,7 @@ function renderPage() {
 }
 
 function go(page) {
+  if (taskSpeechActive && !['dashboard', 'tasks'].includes(page)) stopTaskSpeech();
   stopAllPreviews(); state.page = page; render(); window.scrollTo(0, 0);
   if (page === 'materials') loadShareItems();
 }
@@ -619,7 +640,7 @@ function viewShareMaterials() {
 function isExpiredShareItem(item) { return Boolean(item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now()); }
 function setShareFilter(filter) { state.shareFilter = filter; render(); }
 function renderSpecialShareGate() {
-  return `<section class="share-link-gate"><div class="share-link-gate-icon">⌑</div><h2>${state.shareGateNeedsPassword ? 'Публикация защищена паролем' : 'Ссылка недоступна'}</h2><p>${escapeHtml(state.shareGateError || 'Введите пароль, чтобы открыть материал.')}</p>${state.shareGateNeedsPassword ? `<form onsubmit="event.preventDefault();openSpecialShare()"><input type="password" autocomplete="current-password" placeholder="Пароль" value="${escapeHtml(state.shareGatePassword)}" oninput="state.shareGatePassword=this.value"><button class="btn btn-primary" type="submit">Открыть публикацию</button></form>` : ''}</section>`;
+  return `<section class="share-link-gate"><div class="share-link-gate-icon">⌑</div><h2>${state.shareGateNeedsPassword ? 'Публикация защищена паролем' : 'Ссылка недоступна'}</h2><p>${escapeHtml(state.shareGateError || 'Введите пароль, чтобы открыть материал.')}</p>${state.shareGateNeedsPassword ? `<form onsubmit="event.preventDefault();openSpecialShare()"><span class="password-input-wrap"><input id="share-gate-password" type="password" autocomplete="current-password" placeholder="Пароль" value="${escapeHtml(state.shareGatePassword)}" oninput="state.shareGatePassword=this.value"><button class="password-visibility-toggle" type="button" onclick="togglePasswordVisibility('share-gate-password', this)" aria-label="Показать пароль" title="Показать пароль" aria-pressed="false">${IC.eye}</button></span><button class="btn btn-primary" type="submit">Открыть публикацию</button></form>` : ''}</section>`;
 }
 async function openSpecialShare() {
   state.shareGateError = 'Проверяем ссылку…'; render();
@@ -876,7 +897,7 @@ function renderShareDialog() {
     <button type="button" class="share-manager-create-quick" onclick="openCreateShareLink()">＋ Создать специальную ссылку</button>
     <p class="share-manager-message" role="status">${escapeHtml(shareDialogMessage)}</p>
     ${specialLinks.length ? `<div class="share-manager-section share-manager-special-list"><div class="share-manager-section-title">Специальные ссылки</div>${specialLinks.map(link => { const expired = link.expiresAt && new Date(link.expiresAt).getTime() <= Date.now(); const selection=`special:${link.id}`; const url = shareDialogUrl(item, selection); return `<div class="share-manager-link-row ${expired?'disabled':''}"><label><input type="radio" name="share-link-choice" ${shareDialogSelected===selection?'checked':''} ${expired?'disabled':''} onchange="selectShareLink('${selection}')"><span><b>${link.hasPassword?'Защищена паролем':'Без пароля'}</b><small>${expired?'Срок истёк':link.expiresAt?`Действует до ${formatShareDateTime(link.expiresAt)}`:'Без срока действия'}</small></span></label><button type="button" class="share-manager-revoke" onclick="revokeSpecialShareLink(${link.id})">Отозвать</button></div>${!expired ? `<div class="share-manager-url-row"><code title="${escapeHtml(url)}">${escapeHtml(url)}</code><button type="button" class="share-manager-copy-url" onclick="copyShareUrl(this.dataset.url)" data-url="${escapeHtml(url)}">Копировать</button></div>` : ''}`; }).join('')}</div>` : ''}
-    <div class="share-manager-create" id="share-manager-create" hidden><div class="share-manager-create-fields"><label>Пароль <input id="share-link-password" type="password" autocomplete="new-password" placeholder="Необязательно · от 4 символов"></label><label>Срок ссылки <span class="share-manager-expiry"><input id="share-link-quantity" type="number" min="1" step="1" value="1" disabled><select id="share-link-unit" onchange="document.getElementById('share-link-quantity').disabled=!this.value"><option value="">Бессрочно</option><option value="minutes">Минуты</option><option value="hours">Часы</option><option value="days">Дни</option></select></span></label><button type="button" class="btn btn-primary" onclick="createSpecialShareLink()">Создать ссылку</button></div></div>
+    <div class="share-manager-create" id="share-manager-create" hidden><div class="share-manager-create-fields"><div class="share-manager-password-field"><label for="share-link-password">Пароль</label><span class="password-input-wrap"><input id="share-link-password" type="password" autocomplete="new-password" placeholder="Необязательно · от 4 символов"><button class="password-visibility-toggle" type="button" onclick="togglePasswordVisibility('share-link-password', this)" aria-label="Показать пароль" title="Показать пароль" aria-pressed="false">${IC.eye}</button></span></div><label>Срок ссылки <span class="share-manager-expiry"><input id="share-link-quantity" type="number" min="1" step="1" value="1" disabled><select id="share-link-unit" onchange="document.getElementById('share-link-quantity').disabled=!this.value"><option value="">Бессрочно</option><option value="minutes">Минуты</option><option value="hours">Часы</option><option value="days">Дни</option></select></span></label><button type="button" class="btn btn-primary" onclick="createSpecialShareLink()">Создать ссылку</button></div></div>
   </div></div>`;
   document.body.style.overflow = 'hidden';
 }
@@ -977,6 +998,7 @@ function viewDashboard() {
         </div>
         <div class="dashboard-task-controls">
           <button class="btn btn-ghost dashboard-all-tasks" onclick="go('tasks')">${IC.tasks} Все задачи</button>
+          <button class="btn btn-ghost task-speech-button" type="button" data-task-speech-button onclick="speakTaskList('dashboard')" aria-label="Прослушать список задач">${taskSpeechActive ? '■ Остановить чтение' : '▶ Прослушать список'}</button>
           <div class="live-badge ${open.length ? '' : 'is-idle'}"><span class="live-dot"></span>${open.length ? 'Активно' : 'Нет активных задач'}</div>
         </div>
       </div>
@@ -1024,6 +1046,7 @@ function viewTasks() {
       </div>
       <div class="page-actions">
         <button class="btn btn-primary" onclick="openTaskModal()">+ Новая задача</button>
+        <button class="btn btn-ghost task-speech-button" type="button" data-task-speech-button onclick="speakTaskList('tasks')" aria-label="Прослушать список задач">${taskSpeechActive ? '■ Остановить чтение' : '▶ Прослушать список'}</button>
         <div class="live-badge"><span class="live-dot"></span>Активно</div>
       </div>
     </div>
@@ -1040,6 +1063,105 @@ function viewTasks() {
 }
 function setTaskFilter(filter) { state.taskFilter = filter; state.page = 'tasks'; render(); }
 function goTasksFilter(filter) { state.taskFilter = filter; go('tasks'); }
+function updateTaskSpeechButtons() {
+  document.querySelectorAll('[data-task-speech-button]').forEach(button => {
+    button.textContent = taskSpeechActive ? '■ Остановить чтение' : '▶ Прослушать список';
+    button.setAttribute('aria-label', taskSpeechActive ? 'Остановить чтение списка задач' : 'Прослушать список задач');
+    button.setAttribute('aria-pressed', String(taskSpeechActive));
+  });
+}
+function stopTaskSpeech() {
+  taskSpeechRun++;
+  window.speechSynthesis?.cancel();
+  taskSpeechActive = false;
+  updateTaskSpeechButtons();
+}
+function getTasksForSpeech(source) {
+  if (source === 'dashboard') {
+    const open = state.tasks.filter(task => !task.done);
+    return state.dashboardTaskFilter === 'urgent' ? open.filter(task => task.urgent) : open;
+  }
+  const actual = state.tasks.filter(task => !task.done);
+  const completed = state.tasks.filter(task => task.done);
+  const urgent = actual.filter(task => task.urgent);
+  return state.taskFilter === 'completed' ? completed : state.taskFilter === 'urgent' ? urgent : actual;
+}
+function formatTaskDeadlineForSpeech(deadline) {
+  if (!deadline || !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return '';
+  const [year, month, day] = deadline.split('-').map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+function speakTaskList(source = 'tasks') {
+  if (taskSpeechActive) {
+    stopTaskSpeech();
+    return;
+  }
+  if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance !== 'function') {
+    alert('Этот браузер не поддерживает чтение текста вслух.');
+    return;
+  }
+  const tasks = getTasksForSpeech(source);
+  if (!tasks.length) { alert('В этом списке пока нет задач.'); return; }
+  const text = [`Список задач. Всего: ${tasks.length}.`, ...tasks.map((task, index) => {
+    const parts = [`${index + 1}. ${task.title || 'Без названия'}`];
+    if (task.urgent) parts.push('Срочная.');
+    if (task.done) parts.push('Завершена.');
+    const deadline = formatTaskDeadlineForSpeech(task.deadline);
+    if (deadline) parts.push(`Срок: ${deadline}.`);
+    if (task.desc) parts.push(task.desc);
+    return parts.join(' ');
+  })].join(' ');
+  window.speechSynthesis.cancel();
+  const run = ++taskSpeechRun;
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = 'ru-RU';
+  utterance.onstart = () => { if (run === taskSpeechRun) { taskSpeechActive = true; updateTaskSpeechButtons(); } };
+  const finish = () => { if (run === taskSpeechRun) { taskSpeechActive = false; updateTaskSpeechButtons(); } };
+  utterance.onend = finish;
+  utterance.onerror = finish;
+  window.speechSynthesis.speak(utterance);
+  taskSpeechActive = true;
+  updateTaskSpeechButtons();
+}
+function startTaskDictation(targetId, button) {
+  if (activeTaskRecognition) { stopTaskDictation(); return; }
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) { alert('Диктовка недоступна в этом браузере. Попробуйте Chrome или Edge.'); return; }
+  const input = document.getElementById(targetId);
+  if (!input) return;
+  const recognition = new Recognition();
+  recognition.lang = 'ru-RU';
+  recognition.continuous = false;
+  recognition.interimResults = false;
+  activeTaskRecognition = recognition;
+  if (button) { button.textContent = '● Говорите…'; button.classList.add('is-listening'); }
+  recognition.onresult = event => {
+    const transcript = Array.from(event.results || []).map(result => result[0]?.transcript || '').join(' ').trim();
+    if (!transcript) return;
+    const current = input.value.trim();
+    input.value = current ? `${current}${/[.!?]$/.test(current) ? ' ' : '. '}${transcript}` : transcript;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  recognition.onerror = event => {
+    if (event.error === 'not-allowed' || event.error === 'service-not-allowed') alert('Разрешите браузеру доступ к микрофону и попробуйте ещё раз.');
+    else if (!['aborted', 'no-speech'].includes(event.error)) alert('Не удалось распознать речь. Проверьте подключение к интернету и попробуйте ещё раз.');
+  };
+  recognition.onend = () => {
+    if (activeTaskRecognition === recognition) activeTaskRecognition = null;
+    if (button) { button.textContent = '🎙 Надиктовать'; button.classList.remove('is-listening'); }
+  };
+  try { recognition.start(); }
+  catch { activeTaskRecognition = null; if (button) { button.textContent = '🎙 Надиктовать'; button.classList.remove('is-listening'); } alert('Не удалось включить микрофон. Попробуйте ещё раз.'); }
+}
+function stopTaskDictation() {
+  const recognition = activeTaskRecognition;
+  activeTaskRecognition = null;
+  try { recognition?.abort(); } catch {}
+  document.querySelectorAll('.voice-dictation-button.is-listening').forEach(button => {
+    button.textContent = '🎙 Надиктовать';
+    button.classList.remove('is-listening');
+  });
+}
 function taskHTML(t, mode = 'edit', idx = 0) {
   const onclickHandler = mode === 'view' ? `openTask(${t.id}, 'view')` : `openTask(${t.id}, 'edit')`;
   return `
@@ -2417,7 +2539,11 @@ function openUserModal(id) {
         </div>
         <div class="form-group">
           <label>Пароль ${edit ? '(оставьте пустым, чтобы не менять)' : ''}</label>
-          <input id="u-pass" type="password" placeholder="${edit ? 'Не менять' : 'Пароль'}">
+          ${passwordInputMarkup('u-pass', edit ? 'Не менять' : 'Пароль', 'new-password')}
+        </div>
+        <div class="form-group">
+          <label>Повторите пароль ${edit ? '(если меняете)' : ''}</label>
+          ${passwordInputMarkup('u-pass2', edit ? 'Повторите новый пароль' : 'Ещё раз', 'new-password')}
         </div>
         <div class="form-group">
           <label>Роль</label>
@@ -2439,11 +2565,14 @@ function openUserModal(id) {
 async function saveUser(id) {
   const login = document.getElementById('u-login').value.trim();
   const pass = document.getElementById('u-pass').value;
+  const pass2 = document.getElementById('u-pass2').value;
   const role = document.getElementById('u-role').value;
   if (!login) { document.getElementById('u-login').focus(); return; }
   if (!id && !pass) { document.getElementById('u-pass').focus(); return; }
+  if (pass && pass.length < 6) { alert('Пароль должен быть минимум 6 символов'); return; }
+  if (pass && pass !== pass2) { alert('Пароли не совпадают'); document.getElementById('u-pass2').focus(); return; }
   const payload = { login, role };
-  if (pass) payload.password = pass;
+  if (pass) { payload.password = pass; payload.passwordConfirm = pass2; }
   let res;
   try {
     res = await fetch(id ? '/api/users/' + id : '/api/users', {
@@ -2985,11 +3114,15 @@ function openPasswordModal() {
         <h2>Сменить пароль</h2>
         <div class="form-group" style="margin-top:20px;">
           <label>Текущий пароль</label>
-          <input id="pw-current" type="password" placeholder="Текущий пароль" autofocus>
+          ${passwordInputMarkup('pw-current', 'Текущий пароль', 'current-password')}
         </div>
         <div class="form-group">
           <label>Новый пароль</label>
-          <input id="pw-next" type="password" placeholder="Минимум 6 символов">
+          ${passwordInputMarkup('pw-next', 'Минимум 6 символов', 'new-password')}
+        </div>
+        <div class="form-group">
+          <label>Повторите новый пароль</label>
+          ${passwordInputMarkup('pw-next2', 'Ещё раз', 'new-password')}
         </div>
         <div class="modal-form-actions">
           <button class="btn btn-ghost" onclick="closeModal()">Отмена</button>
@@ -3003,10 +3136,12 @@ function openPasswordModal() {
 async function savePassword() {
   const current = document.getElementById('pw-current').value;
   const next = document.getElementById('pw-next').value;
+  const confirm = document.getElementById('pw-next2').value;
   if (next.length < 6) { alert('Новый пароль должен быть минимум 6 символов'); return; }
+  if (next !== confirm) { alert('Пароли не совпадают'); document.getElementById('pw-next2').focus(); return; }
   let res;
   try {
-    res = await fetch('/api/me/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current, next }) });
+    res = await fetch('/api/me/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current, next, confirm }) });
   } catch (e) { alert('Нет соединения с сервером'); return; }
   const data = await res.json();
   if (!data.ok) { alert(data.error || 'Ошибка'); return; }
@@ -3017,16 +3152,54 @@ async function savePassword() {
 /* ============ LOGIN ============ */
 function viewLogin() {
   if (needsSetup) return viewSetup();
+  if (passwordResetView) return viewPasswordReset();
   return `
     <div class="login-wrap">
       <div class="login-card">
         <h2>Вход</h2>
         <div class="form-group"><label>Логин</label><input id="login-input" placeholder="Введите логин"></div>
-        <div class="form-group"><label>Пароль</label><input id="pass-input" type="password" placeholder="Введите пароль"></div>
+        <div class="form-group"><label>Пароль</label>${passwordInputMarkup('pass-input', 'Введите пароль', 'current-password')}</div>
         <button class="btn btn-primary" style="width:100%; padding:12px; margin-top:6px;" onclick="doLogin()">Войти</button>
+        <button class="login-recovery-link" type="button" onclick="openPasswordResetView()">Забыли пароль?</button>
       </div>
     </div>
   `;
+}
+function openPasswordResetView() { passwordResetView = true; render(); }
+function backToLoginView() { passwordResetView = false; render(); }
+function viewPasswordReset() {
+  return `
+    <div class="login-wrap">
+      <div class="login-card">
+        <h2>Сброс пароля</h2>
+        <p class="password-reset-help">Введите логин администратора и секрет Cloudflare PASSWORD_RESET_TOKEN. Если его не задавали, используется SETUP_TOKEN. Новый пароль нужно написать дважды.</p>
+        <div class="form-group"><label>Логин</label><input id="reset-login" autocomplete="username" placeholder="Логин администратора"></div>
+        <div class="form-group"><label>Ключ восстановления</label>${passwordInputMarkup('reset-key', 'Секрет Cloudflare', 'off')}</div>
+        <div class="form-group"><label>Новый пароль</label>${passwordInputMarkup('reset-password', 'Минимум 6 символов', 'new-password')}</div>
+        <div class="form-group"><label>Повторите новый пароль</label>${passwordInputMarkup('reset-password2', 'Ещё раз', 'new-password')}</div>
+        <button class="btn btn-primary" style="width:100%; padding:12px; margin-top:6px;" onclick="doPasswordReset()">Сбросить пароль</button>
+        <button class="login-recovery-link" type="button" onclick="backToLoginView()">Вернуться ко входу</button>
+      </div>
+    </div>
+  `;
+}
+async function doPasswordReset() {
+  const login = document.getElementById('reset-login').value.trim();
+  const recoveryKey = document.getElementById('reset-key').value;
+  const password = document.getElementById('reset-password').value;
+  const confirm = document.getElementById('reset-password2').value;
+  if (!login || !recoveryKey) { alert('Введите логин и ключ восстановления'); return; }
+  if (password.length < 6) { alert('Новый пароль должен быть минимум 6 символов'); return; }
+  if (password !== confirm) { alert('Пароли не совпадают'); document.getElementById('reset-password2').focus(); return; }
+  let response;
+  try {
+    response = await fetch('/api/password/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login, recoveryKey, password, confirm }) });
+  } catch { alert('Нет соединения с сервером'); return; }
+  const data = await response.json();
+  if (!data.ok) { alert(data.error || 'Не удалось сбросить пароль'); return; }
+  passwordResetView = false;
+  render();
+  alert('Пароль изменён. Теперь войдите с новым паролем.');
 }
 function viewSetup() {
   return `
@@ -3035,9 +3208,9 @@ function viewSetup() {
         <h2>Первый запуск</h2>
         <div style="color:var(--text-2); font-size:13px; margin-bottom:20px; text-align:center;">Создайте учётную запись администратора</div>
         <div class="form-group"><label>Логин</label><input id="su-login" placeholder="Логин администратора" autofocus></div>
-        <div class="form-group"><label>Пароль</label><input id="su-pass" type="password" placeholder="Минимум 6 символов"></div>
-        <div class="form-group"><label>Повторите пароль</label><input id="su-pass2" type="password" placeholder="Ещё раз"></div>
-        ${setupRequiresToken ? '<div class="form-group"><label>Ключ первоначальной настройки Cloudflare</label><input id="su-token" type="password" autocomplete="off" placeholder="Секрет SETUP_TOKEN"></div>' : ''}
+        <div class="form-group"><label>Пароль</label>${passwordInputMarkup('su-pass', 'Минимум 6 символов', 'new-password')}</div>
+        <div class="form-group"><label>Повторите пароль</label>${passwordInputMarkup('su-pass2', 'Ещё раз', 'new-password')}</div>
+        ${setupRequiresToken ? `<div class="form-group"><label>Ключ первоначальной настройки Cloudflare</label>${passwordInputMarkup('su-token', 'Секрет SETUP_TOKEN', 'off')}</div>` : ''}
         <button class="btn btn-primary" style="width:100%; padding:12px; margin-top:6px;" onclick="doSetup()">Создать</button>
       </div>
     </div>
@@ -3187,6 +3360,7 @@ function renderPageBehind() {
   if (state.page === 'post') initViewer();
 }
 function closeModal() {
+  stopTaskDictation();
   const photoPreview = document.getElementById('post-photo-preview-overlay');
   if (photoPreview) { photoPreview.remove(); return; }
   if (profilePhotoObjectUrl) URL.revokeObjectURL(profilePhotoObjectUrl);
@@ -3214,10 +3388,10 @@ function openTaskModal() {
       <div class="modal-form" onclick="event.stopPropagation()">
         <h2>Новая задача</h2>
         <div class="form-group" style="margin-top:20px;">
-          <label>Название</label>
+          <div class="voice-field-heading"><label for="nt-title">Название</label><button class="voice-dictation-button" type="button" onclick="startTaskDictation('nt-title', this)">🎙 Надиктовать</button></div>
           <input id="nt-title" type="text" placeholder="Что нужно сделать" autofocus>
         </div>
-        <div class="form-group"><label>Описание</label><textarea id="nt-desc" placeholder="Детали, контекст..."></textarea></div>
+        <div class="form-group"><div class="voice-field-heading"><label for="nt-desc">Описание</label><button class="voice-dictation-button" type="button" onclick="startTaskDictation('nt-desc', this)">🎙 Надиктовать</button></div><textarea id="nt-desc" placeholder="Детали, контекст..."></textarea></div>
         <div class="form-group"><label>Срок</label><input id="nt-deadline" type="date"></div>
         <div class="form-group"><label>Срочность</label><select id="nt-urgent"><option value="false">Обычная</option><option value="true">Срочная</option></select></div>
         <div class="form-group">
