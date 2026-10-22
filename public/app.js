@@ -145,9 +145,12 @@ let shareCountdownInterval = null;
 let needsSetup = false;
 let setupRequiresToken = false;
 let passwordResetView = false;
-let activeTaskRecognition = null;
-let taskSpeechActive = false;
-let taskSpeechRun = 0;
+let taskRecorder = null;
+let taskRecordingStream = null;
+let taskRecordingFile = null;
+let taskRecordingUrl = '';
+let taskRecordingGeneration = 0;
+let taskModalGeneration = 0;
 let profilePhotoObjectUrl = '';
 let profileCollectionCoverObjectUrl = '';
 let profileCollectionCoverRemoved = false;
@@ -438,7 +441,6 @@ function renderPage() {
 }
 
 function go(page) {
-  if (taskSpeechActive && !['dashboard', 'tasks'].includes(page)) stopTaskSpeech();
   stopAllPreviews(); state.page = page; render(); window.scrollTo(0, 0);
   if (page === 'materials') loadShareItems();
 }
@@ -998,7 +1000,6 @@ function viewDashboard() {
         </div>
         <div class="dashboard-task-controls">
           <button class="btn btn-ghost dashboard-all-tasks" onclick="go('tasks')">${IC.tasks} Все задачи</button>
-          <button class="btn btn-ghost task-speech-button" type="button" data-task-speech-button onclick="speakTaskList('dashboard')" aria-label="Прослушать список задач">${taskSpeechActive ? '■ Остановить чтение' : '▶ Прослушать список'}</button>
           <div class="live-badge ${open.length ? '' : 'is-idle'}"><span class="live-dot"></span>${open.length ? 'Активно' : 'Нет активных задач'}</div>
         </div>
       </div>
@@ -1046,7 +1047,6 @@ function viewTasks() {
       </div>
       <div class="page-actions">
         <button class="btn btn-primary" onclick="openTaskModal()">+ Новая задача</button>
-        <button class="btn btn-ghost task-speech-button" type="button" data-task-speech-button onclick="speakTaskList('tasks')" aria-label="Прослушать список задач">${taskSpeechActive ? '■ Остановить чтение' : '▶ Прослушать список'}</button>
         <div class="live-badge"><span class="live-dot"></span>Активно</div>
       </div>
     </div>
@@ -1063,104 +1063,103 @@ function viewTasks() {
 }
 function setTaskFilter(filter) { state.taskFilter = filter; state.page = 'tasks'; render(); }
 function goTasksFilter(filter) { state.taskFilter = filter; go('tasks'); }
-function updateTaskSpeechButtons() {
-  document.querySelectorAll('[data-task-speech-button]').forEach(button => {
-    button.textContent = taskSpeechActive ? '■ Остановить чтение' : '▶ Прослушать список';
-    button.setAttribute('aria-label', taskSpeechActive ? 'Остановить чтение списка задач' : 'Прослушать список задач');
-    button.setAttribute('aria-pressed', String(taskSpeechActive));
-  });
+function renderTaskRecordingPreview() {
+  const preview = document.getElementById('task-audio-preview');
+  const button = document.getElementById('task-record-button');
+  const status = document.getElementById('task-recording-status');
+  if (button) { button.disabled = false; button.classList.remove('is-recording'); button.textContent = taskRecordingFile ? '🎙 Записать заново' : '🎙 Записать голосовую задачу'; }
+  if (status) status.textContent = taskRecordingFile ? 'Запись готова. Перед сохранением её можно прослушать.' : 'Запишите аудио — оно сохранится внутри задачи.';
+  if (preview) preview.innerHTML = taskRecordingUrl
+    ? `<div class="task-audio-preview"><audio controls preload="metadata" src="${taskRecordingUrl}"></audio><button class="btn btn-ghost btn-sm" type="button" onclick="removeTaskRecording()">Удалить запись</button></div>`
+    : '';
 }
-function stopTaskSpeech() {
-  taskSpeechRun++;
-  window.speechSynthesis?.cancel();
-  taskSpeechActive = false;
-  updateTaskSpeechButtons();
-}
-function getTasksForSpeech(source) {
-  if (source === 'dashboard') {
-    const open = state.tasks.filter(task => !task.done);
-    return state.dashboardTaskFilter === 'urgent' ? open.filter(task => task.urgent) : open;
-  }
-  const actual = state.tasks.filter(task => !task.done);
-  const completed = state.tasks.filter(task => task.done);
-  const urgent = actual.filter(task => task.urgent);
-  return state.taskFilter === 'completed' ? completed : state.taskFilter === 'urgent' ? urgent : actual;
-}
-function formatTaskDeadlineForSpeech(deadline) {
-  if (!deadline || !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return '';
-  const [year, month, day] = deadline.split('-').map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-}
-function speakTaskList(source = 'tasks') {
-  if (taskSpeechActive) {
-    stopTaskSpeech();
+async function toggleTaskRecording() {
+  if (taskRecorder?.state === 'recording') {
+    const button = document.getElementById('task-record-button');
+    if (button) { button.disabled = true; button.textContent = 'Сохраняем запись…'; }
+    const status = document.getElementById('task-recording-status');
+    if (status) status.textContent = 'Подготавливаем аудио для задачи…';
+    taskRecorder.stop();
     return;
   }
-  if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance !== 'function') {
-    alert('Этот браузер не поддерживает чтение текста вслух.');
+  if (taskRecorder) return;
+  if (!navigator.mediaDevices?.getUserMedia || typeof window.MediaRecorder !== 'function') {
+    alert('Запись аудио не поддерживается этим браузером. Попробуйте Chrome или Edge.');
     return;
   }
-  const tasks = getTasksForSpeech(source);
-  if (!tasks.length) { alert('В этом списке пока нет задач.'); return; }
-  const text = [`Список задач. Всего: ${tasks.length}.`, ...tasks.map((task, index) => {
-    const parts = [`${index + 1}. ${task.title || 'Без названия'}`];
-    if (task.urgent) parts.push('Срочная.');
-    if (task.done) parts.push('Завершена.');
-    const deadline = formatTaskDeadlineForSpeech(task.deadline);
-    if (deadline) parts.push(`Срок: ${deadline}.`);
-    if (task.desc) parts.push(task.desc);
-    return parts.join(' ');
-  })].join(' ');
-  window.speechSynthesis.cancel();
-  const run = ++taskSpeechRun;
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = 'ru-RU';
-  utterance.onstart = () => { if (run === taskSpeechRun) { taskSpeechActive = true; updateTaskSpeechButtons(); } };
-  const finish = () => { if (run === taskSpeechRun) { taskSpeechActive = false; updateTaskSpeechButtons(); } };
-  utterance.onend = finish;
-  utterance.onerror = finish;
-  window.speechSynthesis.speak(utterance);
-  taskSpeechActive = true;
-  updateTaskSpeechButtons();
+  const generation = ++taskRecordingGeneration;
+  const button = document.getElementById('task-record-button');
+  const status = document.getElementById('task-recording-status');
+  if (button) { button.disabled = true; button.textContent = 'Запрашиваем микрофон…'; }
+  if (status) status.textContent = 'Разрешите доступ к микрофону.';
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (generation !== taskRecordingGeneration || !document.getElementById('task-record-button')) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+    const mimeType = typeof MediaRecorder.isTypeSupported === 'function' ? types.find(type => MediaRecorder.isTypeSupported(type)) : '';
+    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    const parts = [];
+    taskRecorder = recorder;
+    taskRecordingStream = stream;
+    recorder.ondataavailable = event => { if (event.data?.size) parts.push(event.data); };
+    recorder.onerror = () => {
+      stream.getTracks().forEach(track => track.stop());
+      if (taskRecorder === recorder) taskRecorder = null;
+      taskRecordingStream = null;
+      if (status) status.textContent = 'Не удалось записать аудио. Попробуйте ещё раз.';
+      if (button) { button.disabled = false; button.classList.remove('is-recording'); button.textContent = taskRecordingFile ? '🎙 Записать заново' : '🎙 Записать голосовую задачу'; }
+    };
+    recorder.onstop = () => {
+      stream.getTracks().forEach(track => track.stop());
+      if (taskRecorder !== recorder) return;
+      taskRecorder = null;
+      taskRecordingStream = null;
+      const blob = new Blob(parts, { type: recorder.mimeType || mimeType || 'audio/webm' });
+      if (!blob.size) {
+        if (status) status.textContent = 'Запись пустая. Нажмите кнопку и попробуйте ещё раз.';
+        if (button) { button.disabled = false; button.classList.remove('is-recording'); button.textContent = taskRecordingFile ? '🎙 Записать заново' : '🎙 Записать голосовую задачу'; }
+        return;
+      }
+      if (taskRecordingUrl) URL.revokeObjectURL(taskRecordingUrl);
+      const extension = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
+      taskRecordingFile = new File([blob], `voice-task-${Date.now()}.${extension}`, { type: blob.type || 'audio/webm' });
+      taskRecordingUrl = URL.createObjectURL(blob);
+      if (button) button.disabled = false;
+      renderTaskRecordingPreview();
+    };
+    recorder.start();
+    if (button) { button.disabled = false; button.classList.add('is-recording'); button.textContent = '■ Остановить запись'; }
+    if (status) status.textContent = 'Идёт запись. Нажмите кнопку, чтобы закончить.';
+  } catch (error) {
+    stream?.getTracks().forEach(track => track.stop());
+    if (generation !== taskRecordingGeneration) return;
+    taskRecorder = null;
+    taskRecordingStream = null;
+    if (button) { button.disabled = false; button.classList.remove('is-recording'); button.textContent = taskRecordingFile ? '🎙 Записать заново' : '🎙 Записать голосовую задачу'; }
+    if (status) status.textContent = 'Микрофон не включён.';
+    alert('Не удалось получить доступ к микрофону. Разрешите его в браузере и попробуйте снова.');
+  }
 }
-function startTaskDictation(targetId, button) {
-  if (activeTaskRecognition) { stopTaskDictation(); return; }
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition) { alert('Диктовка недоступна в этом браузере. Попробуйте Chrome или Edge.'); return; }
-  const input = document.getElementById(targetId);
-  if (!input) return;
-  const recognition = new Recognition();
-  recognition.lang = 'ru-RU';
-  recognition.continuous = false;
-  recognition.interimResults = false;
-  activeTaskRecognition = recognition;
-  if (button) { button.textContent = '● Говорите…'; button.classList.add('is-listening'); }
-  recognition.onresult = event => {
-    const transcript = Array.from(event.results || []).map(result => result[0]?.transcript || '').join(' ').trim();
-    if (!transcript) return;
-    const current = input.value.trim();
-    input.value = current ? `${current}${/[.!?]$/.test(current) ? ' ' : '. '}${transcript}` : transcript;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  };
-  recognition.onerror = event => {
-    if (event.error === 'not-allowed' || event.error === 'service-not-allowed') alert('Разрешите браузеру доступ к микрофону и попробуйте ещё раз.');
-    else if (!['aborted', 'no-speech'].includes(event.error)) alert('Не удалось распознать речь. Проверьте подключение к интернету и попробуйте ещё раз.');
-  };
-  recognition.onend = () => {
-    if (activeTaskRecognition === recognition) activeTaskRecognition = null;
-    if (button) { button.textContent = '🎙 Надиктовать'; button.classList.remove('is-listening'); }
-  };
-  try { recognition.start(); }
-  catch { activeTaskRecognition = null; if (button) { button.textContent = '🎙 Надиктовать'; button.classList.remove('is-listening'); } alert('Не удалось включить микрофон. Попробуйте ещё раз.'); }
+function removeTaskRecording() {
+  if (taskRecordingUrl) URL.revokeObjectURL(taskRecordingUrl);
+  taskRecordingUrl = '';
+  taskRecordingFile = null;
+  renderTaskRecordingPreview();
 }
-function stopTaskDictation() {
-  const recognition = activeTaskRecognition;
-  activeTaskRecognition = null;
-  try { recognition?.abort(); } catch {}
-  document.querySelectorAll('.voice-dictation-button.is-listening').forEach(button => {
-    button.textContent = '🎙 Надиктовать';
-    button.classList.remove('is-listening');
-  });
+function discardTaskRecording() {
+  taskRecordingGeneration++;
+  const recorder = taskRecorder;
+  taskRecorder = null;
+  try { if (recorder?.state === 'recording') recorder.stop(); } catch {}
+  taskRecordingStream?.getTracks().forEach(track => track.stop());
+  taskRecordingStream = null;
+  if (taskRecordingUrl) URL.revokeObjectURL(taskRecordingUrl);
+  taskRecordingUrl = '';
+  taskRecordingFile = null;
 }
 function taskHTML(t, mode = 'edit', idx = 0) {
   const onclickHandler = mode === 'view' ? `openTask(${t.id}, 'view')` : `openTask(${t.id}, 'edit')`;
@@ -1172,6 +1171,7 @@ function taskHTML(t, mode = 'edit', idx = 0) {
         <div class="task-meta">
           ${t.urgent ? '<span class="tag tag-urgent">Срочно</span>' : '<span class="tag tag-normal">Обычная</span>'}
           ${t.deadline ? `<span class="tag tag-date">${t.deadline}</span>` : ''}
+          ${t.voiceNote ? '<span class="tag tag-date tag-nodot">🎙 Голосовая запись</span>' : ''}
           ${t.reason ? `<span class="tag tag-reason">${t.reason}</span>` : ''}
           ${t.comments.length ? `<span class="tag tag-date tag-nodot">💬 ${t.comments.length}</span>` : ''}
           ${t.photos.length ? `<span class="tag tag-date tag-nodot">🖼 ${t.photos.length}</span>` : ''}
@@ -1217,6 +1217,7 @@ function viewTask() {
         </div>
       </div>
     </div>
+    ${t.voiceNote?.url ? `<div class="section task-voice-note"><div class="section-title">Голосовая запись</div><audio controls preload="metadata" src="${escapeHtml(t.voiceNote.url)}">Ваш браузер не поддерживает воспроизведение аудио.</audio><div class="task-voice-note-name">${escapeHtml(t.voiceNote.name || 'Голосовая задача')}</div></div>` : ''}
     ${t.done ? `
     <div class="section">
       <div class="section-title">Причина отказа</div>
@@ -3360,7 +3361,8 @@ function renderPageBehind() {
   if (state.page === 'post') initViewer();
 }
 function closeModal() {
-  stopTaskDictation();
+  taskModalGeneration++;
+  discardTaskRecording();
   const photoPreview = document.getElementById('post-photo-preview-overlay');
   if (photoPreview) { photoPreview.remove(); return; }
   if (profilePhotoObjectUrl) URL.revokeObjectURL(profilePhotoObjectUrl);
@@ -3381,6 +3383,8 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal
 
 /* ============ CREATE TASK MODAL ============ */
 function openTaskModal() {
+  taskModalGeneration++;
+  discardTaskRecording();
   state.draftPhotos = []; state.draftFiles = [];
   const root = document.getElementById('modal-root');
   root.innerHTML = `
@@ -3388,10 +3392,16 @@ function openTaskModal() {
       <div class="modal-form" onclick="event.stopPropagation()">
         <h2>Новая задача</h2>
         <div class="form-group" style="margin-top:20px;">
-          <div class="voice-field-heading"><label for="nt-title">Название</label><button class="voice-dictation-button" type="button" onclick="startTaskDictation('nt-title', this)">🎙 Надиктовать</button></div>
-          <input id="nt-title" type="text" placeholder="Что нужно сделать" autofocus>
+          <label for="nt-title">Название</label>
+          <input id="nt-title" type="text" placeholder="Можно оставить пустым для голосовой задачи" autofocus>
         </div>
-        <div class="form-group"><div class="voice-field-heading"><label for="nt-desc">Описание</label><button class="voice-dictation-button" type="button" onclick="startTaskDictation('nt-desc', this)">🎙 Надиктовать</button></div><textarea id="nt-desc" placeholder="Детали, контекст..."></textarea></div>
+        <div class="form-group"><label for="nt-desc">Описание</label><textarea id="nt-desc" placeholder="Детали, контекст..."></textarea></div>
+        <div class="form-group task-recording-control">
+          <label>Голосовая задача</label>
+          <button class="task-record-button" type="button" id="task-record-button" onclick="toggleTaskRecording()">🎙 Записать голосовую задачу</button>
+          <div id="task-recording-status" class="task-recording-status">Запишите аудио — оно сохранится внутри задачи.</div>
+          <div id="task-audio-preview" class="task-audio-preview-wrap"></div>
+        </div>
         <div class="form-group"><label>Срок</label><input id="nt-deadline" type="date"></div>
         <div class="form-group"><label>Срочность</label><select id="nt-urgent"><option value="false">Обычная</option><option value="true">Срочная</option></select></div>
         <div class="form-group">
@@ -3404,7 +3414,7 @@ function openTaskModal() {
         </div>
         <div class="modal-form-actions">
           <button class="btn btn-ghost" onclick="closeModal()">Отмена</button>
-          <button class="btn btn-primary" onclick="createTaskFromModal()">Создать</button>
+          <button class="btn btn-primary" id="task-create-button" onclick="createTaskFromModal()">Создать</button>
         </div>
       </div>
     </div>
@@ -3441,16 +3451,33 @@ function renderDraftList() {
   `).join('');
 }
 async function createTaskFromModal() {
-  const title = document.getElementById('nt-title').value.trim();
-  if (!title) { document.getElementById('nt-title').focus(); return; }
+  const creationGeneration = taskModalGeneration;
+  const typedTitle = document.getElementById('nt-title').value.trim();
+  if (!typedTitle && !taskRecordingFile) { document.getElementById('nt-title').focus(); alert('Напишите название или запишите голосовую задачу.'); return; }
+  const createButton = document.getElementById('task-create-button');
+  if (createButton) { createButton.disabled = true; createButton.textContent = 'Сохраняем…'; }
+  let voiceNote = null;
+  const audioFile = taskRecordingFile;
+  if (audioFile) {
+    const uploadedAudio = await uploadFiles([audioFile]);
+    if (creationGeneration !== taskModalGeneration) return;
+    if (!uploadedAudio[0]?.url) {
+      if (createButton) { createButton.disabled = false; createButton.textContent = 'Создать'; }
+      alert('Не удалось сохранить голосовую запись. Проверьте соединение и попробуйте ещё раз.');
+      return;
+    }
+    voiceNote = { ...uploadedAudio[0], mimeType: audioFile.type || 'audio/webm' };
+  }
   const photos = (await uploadFiles(state.draftPhotos.map(x => x.file || x))).map(u => ({ name: u.name, url: u.url }));
+  if (creationGeneration !== taskModalGeneration) return;
   const files = await uploadFiles(state.draftFiles.map(x => x.file));
+  if (creationGeneration !== taskModalGeneration) return;
   state.tasks.unshift({
-    id: Date.now(), title,
+    id: Date.now(), title: typedTitle || 'Голосовая задача',
     desc: document.getElementById('nt-desc').value.trim(),
     urgent: document.getElementById('nt-urgent').value === 'true',
     deadline: document.getElementById('nt-deadline').value,
-    done: false, reason: '',
+    done: false, reason: '', voiceNote,
     photos, files, comments: []
   });
   state.draftPhotos = []; state.draftFiles = [];
